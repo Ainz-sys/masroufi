@@ -153,7 +153,8 @@ extension Ledger {
             let stopped = now.timeIntervalSince(last.date) > 50 * 86400
             if stopped && !includeStopped { continue }
             out.append(Recurring(id: key, name: last.displayName.isEmpty ? cat.name(d.settings.language) : last.displayName,
-                                 icon: cat.symbol, categoryID: cat.id, amount: last.amountHome,
+                                 icon: Category.suggestIcon(for: last.displayName) ?? Category.suggestIcon(for: last.merchant) ?? cat.symbol,
+                                 categoryID: cat.id, amount: last.amountHome,
                                  previous: list.count >= 2 ? list[list.count - 2].amountHome : nil, average: avg,
                                  variable: variable, lastDate: last.date, next: next, count: list.count, stopped: stopped))
         }

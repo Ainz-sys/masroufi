@@ -72,7 +72,7 @@ struct MonthReviewView: View {
                     .background(Capsule().fill(Color.black.opacity(0.22)))
                     .padding(.top, 8)
             }
-            Text(store.t("txCount", ["n": "\(r.count)"])).font(.alx(15)).foregroundStyle(.white.opacity(0.75)).padding(.top, 6)
+            Text(store.t("txCountR", ["n": "\(r.count)"])).font(.alx(15)).foregroundStyle(.white.opacity(0.75)).padding(.top, 6)
             Spacer()
             Spacer()
         }

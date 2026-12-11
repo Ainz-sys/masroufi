@@ -38,11 +38,11 @@ enum AssistantEngine {
                 r.text = t(["aNo0", "aNo1", "aNo2"][tone], ["o": Fmt.m0(-(left - x))])
             }
             if m.budget > 0 {
-                r.rows.append(.init(label: t("aPerDay"), value: "\u{200E}" + Fmt.m0(before) + " ← " + Fmt.m0(max(0, after)), warn: after < before * 0.6))
+                r.rows.append(.init(label: t("aPerDay"), value: t("aFromTo", ["a": Fmt.m0(before), "b": Fmt.m0(max(0, after))]), warn: after < before * 0.6))
             }
             if let g = d.goals.filter({ !$0.done && $0.monthlyNeeded(now: now) != nil }).first, let need = g.monthlyNeeded(now: now), need > 0 {
                 let weeks = Int((x / need * 4.3).rounded(.up))
-                r.rows.append(.init(label: t("aGoal", ["g": g.name]), value: weeks <= 1 ? t("aWeek") : t("aWeeks", ["n": "\(weeks)"]), warn: true))
+                r.rows.append(.init(label: t("aGoal", ["g": g.name]), value: weeks <= 1 ? t("aWeek") : t(weeks > 10 ? "aWeeks11" : "aWeeks", ["n": "\(weeks)"]), warn: true))
             }
             r.logAmount = x
             return r
