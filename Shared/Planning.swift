@@ -8,8 +8,9 @@ extension Ledger {
     /// An Apple Pay purchase of this amount logged in the last 30 minutes that has no bank message yet.
     static func applePayMatch(_ d: AppData, amountHome: Double, now: Date) -> Int? {
         d.transactions.lastIndex { x in
-            x.source == .applePay && x.raw.isEmpty && x.kind == .debit && abs(x.amountHome - amountHome) < 0.011
-                && abs(x.addedAt.timeIntervalSince(now)) < 1800
+            // abroad the Wallet amount is in euros etc., converted at today's rate: the bank's riyals can differ by a few percent
+            let close = x.currency == "QAR" ? abs(x.amountHome - amountHome) < 0.011 : abs(x.amountHome - amountHome) <= max(1, amountHome * 0.06)
+            return x.source == .applePay && x.raw.isEmpty && x.kind == .debit && close && abs(x.addedAt.timeIntervalSince(now)) < 1800
         }
     }
 
@@ -19,7 +20,9 @@ extension Ledger {
         d.lastAutoRun = now
         guard let a = SMSParser.parseAmount(amount) else { r.status = "ignored"; return r }
         let smsTwin = d.transactions.contains { x in
-            x.source == .sms && x.kind == .debit && abs(x.amountHome - a.home) < 0.011 && abs(x.addedAt.timeIntervalSince(now)) < 1800
+            let close = a.currency == "QAR" ? abs(x.amountHome - a.home) < 0.011
+                : (x.currency == a.currency ? abs(x.amount - a.value) < 0.011 : abs(x.amountHome - a.home) <= max(1, a.home * 0.06))
+            return x.source == .sms && x.kind == .debit && close && abs(x.addedAt.timeIntervalSince(now)) < 1800
         }
         if smsTwin { r.status = "duplicate"; d.lastApplePay = now; return r }
         let name = SMSParser.cleanMerchant(merchant.trimmingCharacters(in: .whitespacesAndNewlines))

@@ -21,6 +21,9 @@ struct HomeScreen: View {
                 Card3DView(info: store.cardInfo()).frame(height: 200)
                 RemainingPanel(month: month, vsLast: pace.vsLast)
                 if !queue.isEmpty { ReviewBanner(queue: queue) }
+                if let r = Ledger.review(store.data), store.data.reviewSeen != Ledger.key(r.start), Date() < r.end.addingTimeInterval(14 * 86400) {
+                    storyBanner(Fmt.monthName(r.start.addingTimeInterval(15 * 86400), store.lang))
+                }
                 if !store.data.autoOn { autoOffBanner }
                 if month.budget > 0 || pace.today > 1 { PaceCard(pace: pace) }
                 if let ins = Ledger.insight(store.data) { InsightCard(insight: ins) }
@@ -64,6 +67,7 @@ struct HomeScreen: View {
                 Text(Fmt.day(Date(), store.lang) + " · " + payday).font(.alx(14, relativeTo: .subheadline)).foregroundStyle(p.label2).lineLimit(1).minimumScaleFactor(0.8)
             }
             Spacer(minLength: 8)
+            AssistantButton()
             Button { nav.path.append(.settings) } label: {
                 ZStack {
                     Circle().fill(p.tintContainer)
@@ -82,6 +86,28 @@ struct HomeScreen: View {
         .padding(.horizontal, 18)
         .padding(.top, 6)
         .frame(minHeight: 60)
+    }
+
+    /// "October's review is ready ✨" in the first two weeks of a new budget month.
+    func storyBanner(_ month: String) -> some View {
+        Button { nav.showReview = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 44, height: 44).background(Circle().fill(Color.white.opacity(0.18)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.t("storyReady", ["m": month])).font(.alx(16, .semibold)).foregroundStyle(.white)
+                    Text(store.t("storyP")).font(.alx(12.5)).foregroundStyle(.white.opacity(0.8))
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(0.8))
+            }
+            .padding(14)
+            .background(LinearGradient(colors: [Color(hex: 0xE4457A), Color(hex: 0x6B2E8F)], startPoint: .leading, endPoint: .trailing),
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, 18)
+            .padding(.top, 12)
+        }
+        .buttonStyle(PressStyle())
     }
 
     var autoOffBanner: some View {

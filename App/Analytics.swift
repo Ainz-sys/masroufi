@@ -164,6 +164,23 @@ struct AnalyticsScreen: View {
         .padding(.horizontal, 18)
         .padding(.top, 14)
 
+        if Ledger.review(d) != nil {
+            Button { nav.showReview = true } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "sparkles").font(.system(size: 16, weight: .semibold))
+                    Text(store.t("openReview")).font(.alx(15.5, .semibold))
+                    Spacer()
+                    Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16).frame(minHeight: 54)
+                .background(LinearGradient(colors: [Color(hex: 0xE4457A), Color(hex: 0x6B2E8F)], startPoint: .leading, endPoint: .trailing),
+                            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal, 18).padding(.top, 12)
+            }
+            .buttonStyle(PressStyle())
+        }
+
         let changes = Array(Ledger.categoryChanges(d, lang: store.lang).prefix(6))
         if !changes.isEmpty {
             SectionHeader(title: store.t("whatChanged")) {

@@ -16,7 +16,12 @@ struct MasroufiApp: App {
             RootView()
                 .environmentObject(store)
         }
-        .onChange(of: phase) { _, p in if p == .active { store.reload() } }
+        .onChange(of: phase) { _, p in
+            guard p == .active else { return }
+            store.reload()
+            store.weeklyCheck()
+            Task { await store.refreshRates(); await store.scheduleReminders() }
+        }
     }
 }
 
@@ -39,13 +44,122 @@ final class Store: ObservableObject {
         if Demo.active { data = Demo.data(); return }
         var d = Persistence.load()
         if Ledger.repair(&d) { Persistence.save(d) }
+        Currency.live = d.rates
         data = d
     }
 
     var lang: Lang { data.settings.language }
     var palette: Palette { Palette.named(data.settings.background) }
     func t(_ key: String, _ vars: [String: String] = [:]) -> String { L10n.t(key, lang, vars) }
-    func reload() { if !Demo.active { data = Persistence.load() } }
+    func reload() {
+        guard !Demo.active else { return }
+        data = Persistence.load()
+        Currency.live = data.rates
+    }
+
+    // MARK: Currencies
+
+    /// Today's exchange rates (at most twice a day, or now when asked).
+    func refreshRates(force: Bool = false) async {
+        guard !Demo.active else { return }
+        if !force, let last = data.ratesDate, Date().timeIntervalSince(last) < 12 * 3600 { return }
+        guard let r = await Currency.fetch() else { return }
+        Currency.live = r
+        update { $0.rates = r; $0.ratesDate = Date() }
+    }
+
+    // MARK: Smart notifications
+
+    /// A reminder the day before each subscription or bill renews (9 in the morning).
+    func scheduleReminders() async {
+        let center = UNUserNotificationCenter.current()
+        let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("sub-") }
+        center.removePendingNotificationRequests(withIdentifiers: old)
+        guard data.settings.remindRenewals, !Demo.active else { return }
+        let cal = Calendar.current
+        for s in Ledger.recurring(data, includeStopped: false) where s.next.timeIntervalSinceNow < 40 * 86400 {
+            guard let day = cal.date(byAdding: .day, value: -1, to: cal.startOfDay(for: s.next)),
+                  let fire = cal.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > Date() else { continue }
+            let c = UNMutableNotificationContent()
+            c.title = t("nRenewT", ["m": s.name])
+            c.body = s.increased ? t("nRenewUp", ["a": Fmt.m(s.amount), "p": Fmt.m(s.previous ?? 0)])
+                                 : t(s.variable ? "nRenewVar" : "nRenewB", ["a": Fmt.m(s.variable ? s.average : s.amount)])
+            c.sound = .default
+            c.threadIdentifier = "masroufi-subs"
+            let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+            try? await center.add(UNNotificationRequest(identifier: "sub-\(s.id)", content: c,
+                                                        trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
+        }
+    }
+
+    /// Once a week (the first time the app or the automation runs in a new week): the week in one notification.
+    func weeklyCheck() {
+        guard !Demo.active, data.settings.weeklySummary, data.settings.onboarded else { return }
+        let cal = Calendar.current
+        let now = Date()
+        let c = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)
+        let key = "\(c.yearForWeekOfYear ?? 0)-\(c.weekOfYear ?? 0)"
+        if data.weeklySent == nil { update { $0.weeklySent = key }; return }   // start counting from now
+        guard data.weeklySent != key else { return }
+        let end = cal.startOfDay(for: now)
+        let start = cal.date(byAdding: .day, value: -7, to: end) ?? end
+        let prevStart = cal.date(byAdding: .day, value: -14, to: end) ?? end
+        let week = data.transactions.filter { $0.counts && $0.date >= start && $0.date < end }
+        update { $0.weeklySent = key }
+        guard !week.isEmpty else { return }
+        let spent = week.reduce(0) { $0 + $1.spentHome }
+        let prev = data.transactions.filter { $0.counts && $0.date >= prevStart && $0.date < start }.reduce(0) { $0 + $1.spentHome }
+        let top = Dictionary(grouping: week, by: \.categoryID).mapValues { $0.reduce(0) { $0 + $1.spentHome } }.max { $0.value < $1.value }
+        var body = t("nWeekB", ["s": Fmt.m0(spent), "c": top.map { data.category($0.key).name(lang) } ?? ""])
+        if prev > 0 {
+            let pct = Int(((spent - prev) / prev * 100).rounded())
+            if pct != 0 { body += " · " + t(pct < 0 ? "nWeekLess" : "nWeekMore", ["p": "\(abs(pct))"]) }
+        }
+        Notifier.send(t("nWeekT"), body)
+    }
+
+    // MARK: Goals, challenges, round-up
+
+    func saveGoal(_ g: Goal) { update { d in if let i = d.goals.firstIndex(where: { $0.id == g.id }) { d.goals[i] = g } else { d.goals.append(g) } } }
+    func deleteGoal(_ id: String) { update { $0.goals.removeAll { $0.id == id } } }
+    func addToGoal(_ id: String, _ amount: Double) {
+        update { d in if let i = d.goals.firstIndex(where: { $0.id == id }) { d.goals[i].saved = max(0, d.goals[i].saved + amount) } }
+    }
+    /// The round-up of this month goes into a goal (the person moves the money themselves).
+    func moveRoundUp(to goalID: String, _ amount: Double) {
+        update { d in
+            if let i = d.goals.firstIndex(where: { $0.id == goalID }) { d.goals[i].saved += amount }
+            let k = Ledger.cycleKey(d)
+            d.roundupMoved[k, default: 0] += amount
+        }
+    }
+    func saveChallenge(_ c: Challenge) { update { d in if let i = d.challenges.firstIndex(where: { $0.id == c.id }) { d.challenges[i] = c } else { d.challenges.append(c) } } }
+    func deleteChallenge(_ id: String) { update { $0.challenges.removeAll { $0.id == id } } }
+
+    // MARK: Subscriptions
+
+    func ignoreSub(_ key: String) { update { if !$0.ignoredSubs.contains(key) { $0.ignoredSubs.append(key) } } }
+
+    // MARK: Shared trips (قطّة)
+
+    func saveSplit(_ s: Split) { update { d in if let i = d.splits.firstIndex(where: { $0.id == s.id }) { d.splits[i] = s } else { d.splits.insert(s, at: 0) } } }
+    func deleteSplit(_ id: String) { update { $0.splits.removeAll { $0.id == id } } }
+    func saveSplitExpense(_ e: SplitExpense, in splitID: String) {
+        update { d in
+            guard let i = d.splits.firstIndex(where: { $0.id == splitID }) else { return }
+            if let j = d.splits[i].expenses.firstIndex(where: { $0.id == e.id }) { d.splits[i].expenses[j] = e } else { d.splits[i].expenses.append(e) }
+        }
+    }
+    func deleteSplitExpense(_ id: String, in splitID: String) {
+        update { d in if let i = d.splits.firstIndex(where: { $0.id == splitID }) { d.splits[i].expenses.removeAll { $0.id == id } } }
+    }
+    /// A transaction you paid, shared between everyone in the trip.
+    func addToSplit(txID: String, splitID: String) {
+        guard let tx = data.transactions.first(where: { $0.id == txID }), let s = data.splits.first(where: { $0.id == splitID }) else { return }
+        let e = SplitExpense(title: tx.displayName.isEmpty ? data.category(tx.categoryID).name(lang) : tx.displayName,
+                             amount: tx.amountHome, paidBy: Split.me, among: s.members.map(\.id), date: tx.date, txID: tx.id)
+        saveSplitExpense(e, in: splitID)
+    }
 
     /// Text for the 3D card: today's spending on the front, this cycle on the back.
     func cardInfo() -> CardInfo {
@@ -83,6 +197,7 @@ final class Store: ObservableObject {
             WidgetCenter.shared.reloadAllTimelines()
             Notifier.announce(r, data: d)
         }
+        weeklyCheck()
         return r
     }
 
@@ -97,6 +212,7 @@ final class Store: ObservableObject {
             WidgetCenter.shared.reloadAllTimelines()
             Notifier.announce(r, data: d)
         }
+        weeklyCheck()
         return r
     }
 
@@ -167,10 +283,10 @@ final class Store: ObservableObject {
         return n
     }
 
-    func addManual(amount: Double, merchant: String, categoryID: String, date: Date, kind: TxKind, source: TxSource = .manual) {
+    func addManual(amount: Double, merchant: String, categoryID: String, date: Date, kind: TxKind, source: TxSource = .manual, currency: String = "QAR") {
         let m = merchant.trimmingCharacters(in: .whitespaces)
-        update { $0.transactions.append(Transaction(date: date, amount: amount, amountHome: amount, kind: kind, merchant: m,
-                                                     merchantKey: SMSParser.merchantKey(m), categoryID: categoryID, source: source)) }
+        update { $0.transactions.append(Transaction(date: date, amount: amount, currency: currency, amountHome: Currency.toQAR(amount, currency), kind: kind,
+                                                     merchant: m, merchantKey: SMSParser.merchantKey(m), categoryID: categoryID, source: source)) }
     }
 
     func editTx(_ id: String, _ change: @escaping (inout Transaction) -> Void) {
@@ -294,7 +410,17 @@ enum Notifier {
             send(L10n.t("nRefundT", lang, ["a": Fmt.m(tx.amountHome)]), L10n.t("nRefundB", lang, ["m": name]) + "\n" + monthLine(d))
             return
         }
-        let title = L10n.t(tx.kind == .credit ? "nCredit" : "nDebit", lang, ["a": Fmt.m(tx.amountHome), "c": d.category(tx.categoryID).name(lang)])
+        if r.unusual && d.settings.notifyUnusual { // a big amount at a new merchant, or far above usual: ask
+            let name = tx.displayName.isEmpty ? d.category(tx.categoryID).name(lang) : tx.displayName
+            send(L10n.t("nOddT", lang), L10n.t("nOddB", lang, ["a": Fmt.m(tx.amountHome), "m": name]))
+            return
+        }
+        var title = L10n.t(tx.kind == .credit ? "nCredit" : "nDebit", lang, ["a": Fmt.m(tx.amountHome), "c": d.category(tx.categoryID).name(lang)])
+        if tx.currency != "QAR" { title += " (" + Currency.format(tx.amount, tx.currency) + ")" }
+        if tx.kind == .debit, let s = Ledger.recurring(d, includeStopped: false).first(where: { $0.id == tx.merchantKey }), s.increased,
+           abs(s.amount - tx.amountHome) < 0.011 {
+            title += " · " + L10n.t("nPriceUp", lang, ["p": Fmt.m(s.previous ?? 0)])
+        }
         if let first = r.alerts.first {
             let (t0, b0) = alertText(first, d)
             send(t0, b0 + "\n" + title)

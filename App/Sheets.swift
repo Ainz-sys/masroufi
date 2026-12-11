@@ -193,6 +193,26 @@ struct DetailScreen: View {
                 .padding(.top, 14)
                 .onChange(of: noteFocused) { _, focused in if !focused { saveNote() } }
 
+                if tx.kind == .debit, !store.data.splits.isEmpty {
+                    let inSplits = store.data.splits.filter { s in s.expenses.contains { $0.txID == txID } }
+                    SurfaceGroup {
+                        Menu {
+                            ForEach(store.data.splits.filter { s in !s.expenses.contains { $0.txID == txID } }) { s in
+                                Button(s.name) {
+                                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                                    store.addToSplit(txID: txID, splitID: s.id)
+                                    nav.show(store.t("addedTo", ["s": s.name]))
+                                }
+                            }
+                        } label: {
+                            SettingRow(icon: "luggage", title: store.t("addToSplit")) {
+                                if let first = inSplits.first { Text("✓ " + first.name).foregroundStyle(Tok.positive) }
+                            }
+                        }
+                    }
+                    .padding(.top, 14)
+                }
+
                 SectionHeader(store.t("tags"), strong: false)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -415,6 +435,7 @@ struct AddSheet: View {
     @State private var undatedDay = Date()
     @State private var source: TxSource = .manual
     @State private var receiptNote: String? = nil
+    @State private var currency = ""
     @State private var scanning = false
     @State private var reading = false
     @State private var photoItem: PhotosPickerItem? = nil
@@ -471,6 +492,11 @@ struct AddSheet: View {
             }
             .onAppear {
                 if mode == 2 && pasted.isEmpty, let demo = Demo.pasteText { pasted = demo }
+                if currency.isEmpty { currency = store.data.settings.travelCurrency }
+                if let a = nav.pendingAmount {   // "log it" from the assistant
+                    amountText = a == a.rounded() ? String(Int(a)) : String(format: "%.2f", a)
+                    nav.pendingAmount = nil
+                }
                 if Demo.screen == "add" { amountText = "64"; merchant = "سنونو"; categoryID = "food"; autoCategory = false }
             }
             .fullScreenCover(isPresented: $scanning) {
@@ -496,19 +522,22 @@ struct AddSheet: View {
         VStack(spacing: 0) {
             VStack(spacing: small ? 8 : 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    if store.lang == .ar { Text(store.t("cur")).font(.alx(18)).foregroundStyle(p.label2) }
+                    if store.lang == .ar { currencyButton }
                     Text(amountText.isEmpty ? "0" : amountText)
                         .font(.alx(small ? 46 : 56, .semibold, relativeTo: .largeTitle)).monospacedDigit()
                         .foregroundStyle(amountText.isEmpty ? p.label3 : p.label)
                         .lineLimit(1).minimumScaleFactor(0.5)
                     Capsule().fill(Tok.tint).frame(width: 3, height: small ? 38 : 46)
-                    if store.lang != .ar { Text(store.t("cur")).font(.alx(18)).foregroundStyle(p.label2) }
+                    if store.lang != .ar { currencyButton }
                 }
                 .environment(\.layoutDirection, .leftToRight)
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(Text(store.t("amount")))
-                .accessibilityValue(Text((amountText.isEmpty ? "0" : amountText) + " " + store.t("cur")))
+                .accessibilityValue(Text((amountText.isEmpty ? "0" : amountText) + " " + currencyLabel))
+                if currency != "QAR" && !currency.isEmpty, let a = amount, a > 0 {
+                    Text("\u{200E}≈ " + Fmt.m(Currency.toQAR(a, currency)) + " " + store.t("cur")).font(.alx(14)).foregroundStyle(p.label2)
+                }
                 HStack(spacing: 8) {
                     DatePicker("", selection: $date, in: ...Date()).labelsHidden().tint(Tok.tint)
                     if source == .receipt {
@@ -546,9 +575,35 @@ struct AddSheet: View {
             .padding(.top, small ? 6 : 12)
             Spacer(minLength: 8)
             keypad
-            PrimaryButton(title: canSave ? store.t("saveAmt", ["a": Fmt.m(amount ?? 0)]) : store.t("save"), enabled: canSave) { save() }
+            PrimaryButton(title: !canSave ? store.t("save") : (currency == "QAR" || currency.isEmpty ? store.t("saveAmt", ["a": Fmt.m(amount ?? 0)])
+                                                                : store.t("save") + " · " + Currency.format(amount ?? 0, currency)), enabled: canSave) { save() }
                 .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 8)
         }
+    }
+
+    var currencyLabel: String { currency == "QAR" || currency.isEmpty ? store.t("cur") : Currency.info(currency).symbol }
+
+    /// Tap the currency to switch (abroad: euros, pounds…).
+    var currencyButton: some View {
+        Menu {
+            let travel = store.data.settings.travelCurrency
+            let first = ["QAR", travel, "EUR", "GBP", "USD"]
+            ForEach(Currency.all.filter { first.contains($0.code) } + Currency.all.filter { !first.contains($0.code) }) { c in
+                Button { currency = c.code } label: {
+                    if c.code == currency { Label(c.flag + " " + c.name(store.lang), systemImage: "checkmark") }
+                    else { Text(c.flag + " " + c.name(store.lang) + " · " + c.code) }
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(currencyLabel).font(.alx(18, .medium))
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+            }
+            .foregroundStyle(currency == "QAR" || currency.isEmpty ? p.label2 : Tok.gold)
+            .padding(.horizontal, 10).frame(minHeight: 36)
+            .background(Capsule().fill(p.surface2))
+        }
+        .accessibilityLabel(store.t("currency"))
     }
 
     var keypad: some View {
@@ -636,6 +691,7 @@ struct AddSheet: View {
                 if guess != "other" { categoryID = guess }
             }
             if let d = r.date { date = d }
+            if let c = r.currency { currency = c }
             source = .receipt
             receiptNote = store.t(r.amount == nil ? "receiptFail" : "receiptRead")
             withAnimation(.easeOut(duration: 0.2)) { mode = 0 }
@@ -676,7 +732,8 @@ struct AddSheet: View {
             let n = store.addPasted(pasted, undated: undatedDay)
             nav.show(store.t("saved") + " · \(n)")
         } else if let a = amount, a > 0 {
-            store.addManual(amount: a, merchant: merchant, categoryID: categoryID, date: date, kind: .debit, source: source)
+            store.addManual(amount: a, merchant: merchant, categoryID: categoryID, date: date, kind: .debit, source: source,
+                            currency: currency.isEmpty ? "QAR" : currency)
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             nav.show(store.t("saved"))
         } else { return }

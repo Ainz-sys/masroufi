@@ -290,6 +290,11 @@ struct Settings: Codable {
     var fixedPlanned: Double = 0
     /// Your first name, for the greeting ("" = no name).
     var name: String = ""
+    var travelCurrency: String = "QAR"  // default currency when adding by hand (abroad)
+    var remindRenewals: Bool = true
+    var notifyUnusual: Bool = true
+    var weeklySummary: Bool = true
+    var roundStep: Double = 5
 
     init() {}
     init(from decoder: Decoder) throws { // tolerant of missing keys from older versions
@@ -311,6 +316,11 @@ struct Settings: Codable {
         budgetMode = try c.decodeIfPresent(String.self, forKey: .budgetMode) ?? "flex"
         fixedPlanned = try c.decodeIfPresent(Double.self, forKey: .fixedPlanned) ?? 0
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        travelCurrency = try c.decodeIfPresent(String.self, forKey: .travelCurrency) ?? "QAR"
+        remindRenewals = try c.decodeIfPresent(Bool.self, forKey: .remindRenewals) ?? true
+        notifyUnusual = try c.decodeIfPresent(Bool.self, forKey: .notifyUnusual) ?? true
+        weeklySummary = try c.decodeIfPresent(Bool.self, forKey: .weeklySummary) ?? true
+        roundStep = try c.decodeIfPresent(Double.self, forKey: .roundStep) ?? 5
     }
 }
 
@@ -346,6 +356,15 @@ struct AppData: Codable {
     var autoConfirmed: Date? = nil     // the person said they finished setting the automation up
     var lastApplePay: Date? = nil      // last purchase logged by the Apple Pay (Wallet) automation
     var refundsChecked: Bool? = nil    // older reversals were linked to their purchases (1.3.1)
+    var rates: [String: Double] = [:]  // live exchange rates: riyals per one unit
+    var ratesDate: Date? = nil
+    var goals: [Goal] = []
+    var challenges: [Challenge] = []
+    var splits: [Split] = []
+    var ignoredSubs: [String] = []     // merchant keys the person said aren't subscriptions
+    var roundupMoved: [String: Double] = [:]   // budget month → round-up already moved to goals
+    var reviewSeen: String? = nil      // last month review opened (its budget month key)
+    var weeklySent: String? = nil      // last weekly summary notification (week key)
     /// Costs that don't come every month (car insurance, school fees): set aside a twelfth each month.
     var planned: [PlannedExpense] = []
     /// A budget for one or more merchants together ("Talabat + Snoonu").
@@ -371,6 +390,15 @@ struct AppData: Codable {
         autoConfirmed = try c.decodeIfPresent(Date.self, forKey: .autoConfirmed)
         lastApplePay = try c.decodeIfPresent(Date.self, forKey: .lastApplePay)
         refundsChecked = try c.decodeIfPresent(Bool.self, forKey: .refundsChecked)
+        rates = try c.decodeIfPresent([String: Double].self, forKey: .rates) ?? [:]
+        ratesDate = try c.decodeIfPresent(Date.self, forKey: .ratesDate)
+        goals = try c.decodeIfPresent([Goal].self, forKey: .goals) ?? []
+        challenges = try c.decodeIfPresent([Challenge].self, forKey: .challenges) ?? []
+        splits = try c.decodeIfPresent([Split].self, forKey: .splits) ?? []
+        ignoredSubs = try c.decodeIfPresent([String].self, forKey: .ignoredSubs) ?? []
+        roundupMoved = try c.decodeIfPresent([String: Double].self, forKey: .roundupMoved) ?? [:]
+        reviewSeen = try c.decodeIfPresent(String.self, forKey: .reviewSeen)
+        weeklySent = try c.decodeIfPresent(String.self, forKey: .weeklySent)
         planned = try c.decodeIfPresent([PlannedExpense].self, forKey: .planned) ?? []
         merchantBudgets = try c.decodeIfPresent([MerchantBudget].self, forKey: .merchantBudgets) ?? []
     }
@@ -448,6 +476,7 @@ struct BudgetAlert {
 
 struct LogResult {
     var added: [Transaction] = []
+    var unusual: Bool = false
     var alerts: [BudgetAlert] = []
     var status: String = "ignored" // logged | duplicate | ignored
 }
@@ -551,6 +580,10 @@ enum Ledger {
                 if d.transactions[i].card.isEmpty { d.transactions[i].card = p.card }
                 d.transactions[i].account = p.account
                 d.transactions[i].balance = p.balance
+                if d.transactions[i].currency != "QAR" {   // the bank's riyals are what was really charged
+                    d.transactions[i].amountHome = p.amountHome
+                    if p.currency == d.transactions[i].currency { d.transactions[i].amount = p.amount }
+                }
                 merged = true
                 continue
             }
@@ -566,6 +599,7 @@ enum Ledger {
         }
         d.lastAuto = now
         r.alerts = checkAlerts(&d, now: now)
+        if let last = r.added.last { r.unusual = isUnusual(d, last) }
         r.status = "logged"
         return r
     }

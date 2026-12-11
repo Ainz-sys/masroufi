@@ -53,7 +53,7 @@ enum SMSParser {
     static let toQAR: [String: Double] = ["QAR": 1, "USD": 3.64, "SAR": 0.9707, "AED": 0.9912, "KWD": 11.85, "BHD": 9.68,
                                           "OMR": 9.46, "EUR": 3.95, "GBP": 4.62, "EGP": 0.075, "INR": 0.0435, "TRY": 0.106]
 
-    static let curSrc = #"QAR|QR|Q\.R\.?|US\$|USD|SAR|SR|AED|EUR|GBP|KWD|BHD|OMR|EGP|INR|TRY|\$|€|£|₹|₺|ر\.?\s?ق\.?|ر\.?\s?س\.?|ر\.?\s?ع\.?|د\.?\s?إ\.?|د\.?\s?ك\.?|د\.?\s?ب\.?|ج\.?\s?م\.?|ريال\s+قطري|ريال\s+سعودي|ريالات|ريال|درهم|دولار|يورو"#
+    static let curSrc = #"QAR|QR|Q\.R\.?|US\$|USD|SAR|SR|AED|EUR|GBP|KWD|BHD|OMR|EGP|INR|TRY|CHF|SEK|NOK|DKK|PLN|CZK|HUF|RON|ISK|GEL|AZN|JOD|MAD|PKR|THB|MYR|IDR|SGD|JPY|CNY|RMB|KRW|AUD|CAD|ZAR|\$|€|£|₹|₺|₾|₼|฿|₩|¥|zł|Kč|جنيه\s+(?:إ|ا)سترليني|باوند|فرنك(?:\s+سويسري)?|ليرة(?:\s+تركية)?|ر\.?\s?ق\.?|ر\.?\s?س\.?|ر\.?\s?ع\.?|د\.?\s?إ\.?|د\.?\s?ك\.?|د\.?\s?ب\.?|ج\.?\s?م\.?|ريال\s+قطري|ريال\s+سعودي|ريالات|ريال|درهم|دولار|يورو"#
     static let numSrc = #"\d{1,3}(?:,\d{3})+(?:\.\d{1,3})?|\d+(?:\.\d{1,3})?"#
     static let pairRE = rx("(?:(" + curSrc + ")\\s?(" + numSrc + "))|(?:(" + numSrc + ")\\s?(" + curSrc + ")(?![A-Za-z]))")
 
@@ -63,13 +63,23 @@ enum SMSParser {
         (rx(#"^(?:AED|د\.?\s?إ\.?|درهم)$"#), "AED"),
         (rx(#"^(?:USD|\$|US\$|دولار)$"#), "USD"),
         (rx(#"^(?:EUR|€|يورو)$"#), "EUR"),
-        (rx(#"^(?:GBP|£)$"#), "GBP"),
+        (rx(#"^(?:GBP|£|جنيه\s+(?:إ|ا)سترليني|باوند)$"#), "GBP"),
+        (rx(#"^(?:CHF|فرنك(?:\s+سويسري)?)$"#), "CHF"),
+        (rx(#"^(?:PLN|zł)$"#), "PLN"),
+        (rx(#"^(?:CZK|Kč)$"#), "CZK"),
+        (rx(#"^(?:GEL|₾)$"#), "GEL"),
+        (rx(#"^(?:AZN|₼)$"#), "AZN"),
+        (rx(#"^(?:THB|฿)$"#), "THB"),
+        (rx(#"^(?:KRW|₩)$"#), "KRW"),
+        (rx(#"^(?:JPY|¥)$"#), "JPY"),
+        (rx(#"^(?:CNY|RMB)$"#), "CNY"),
+        (rx(#"^(?:SEK|NOK|DKK|HUF|RON|ISK|JOD|MAD|PKR|MYR|IDR|SGD|AUD|CAD|ZAR)$"#), "="),
         (rx(#"^(?:KWD|د\.?\s?ك\.?)$"#), "KWD"),
         (rx(#"^(?:BHD|د\.?\s?ب\.?)$"#), "BHD"),
         (rx(#"^(?:OMR|ر\.?\s?ع\.?)$"#), "OMR"),
         (rx(#"^(?:EGP|ج\.?\s?م\.?)$"#), "EGP"),
         (rx(#"^(?:INR|₹)$"#), "INR"),
-        (rx(#"^(?:TRY|₺)$"#), "TRY"),
+        (rx(#"^(?:TRY|₺|ليرة(?:\s+تركية)?)$"#), "TRY"),
     ]
 
     static let skipRE = rx(#"\b(?:otp|one[\s-]?time\s+(?:password|passcode|pin)|verification\s+code|activation\s+code|do\s+not\s+share|never\s+share)\b|رمز\s+(?:التحقق|التفعيل|الدخول|سري)|كلمة\s+(?:المرور|السر)\s+لمرة|لا\s+تشارك"#)
@@ -141,7 +151,7 @@ enum SMSParser {
             let curTok = group(m, 1, in: s) ?? group(m, 4, in: s) ?? ""
             let numTok = group(m, 2, in: s) ?? group(m, 3, in: s) ?? ""
             if let cur = currencyCode(curTok), let v = Double(numTok.replacingOccurrences(of: ",", with: "")), v > 0 {
-                return (v, cur, ((v * (toQAR[cur] ?? 1)) * 100).rounded() / 100)
+                return (v, cur, Currency.toQAR(v, cur))
             }
         }
         let numRE = rx(#"[0-9][0-9,]*(?:\.[0-9]+)?"#)
@@ -151,7 +161,7 @@ enum SMSParser {
 
     static func currencyCode(_ token: String) -> String? {
         let t = token.trimmingCharacters(in: .whitespaces)
-        for (r, code) in curCodes where r.test(t) { return code }
+        for (r, code) in curCodes where r.test(t) { return code == "=" ? t.uppercased() : code }
         return nil
     }
 
@@ -239,7 +249,7 @@ enum SMSParser {
         let amountHome: Double
         if main.cur == home { amountHome = main.val }
         else if let hp = homePair { amountHome = hp.val }
-        else { amountHome = (main.val * (toQAR[main.cur] ?? 1) * 100).rounded() / 100 }
+        else { amountHome = Currency.toQAR(main.val, main.cur) }
 
         var kind: TxKind = .debit
         if let c = creditM, debitM == nil || c.range.location < debitM!.range.location { kind = .credit }

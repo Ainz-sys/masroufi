@@ -5,7 +5,7 @@ import VisionKit
 
 /// Reads a receipt photo on the iPhone (Vision text recognition): the total, the shop and the date.
 enum ReceiptReader {
-    struct Result { var amount: Double?; var merchant: String; var date: Date? }
+    struct Result { var amount: Double?; var merchant: String; var date: Date?; var currency: String? = nil }
 
     static func read(_ image: UIImage) async -> Result {
         let lines = await recognize(image)
@@ -87,7 +87,13 @@ enum ReceiptReader {
                 break
             }
         }
-        return Result(amount: amount, merchant: String(merchant.prefix(40)), date: date)
+        // currency printed on the receipt (abroad): €, £, CHF, SEK…
+        let all = clean.joined(separator: " ")
+        let marks: [(String, String)] = [("€", "EUR"), ("EUR", "EUR"), ("£", "GBP"), ("GBP", "GBP"), ("CHF", "CHF"), ("₺", "TRY"), ("TRY", "TRY"),
+                                         ("SEK", "SEK"), ("NOK", "NOK"), ("DKK", "DKK"), ("zł", "PLN"), ("PLN", "PLN"), ("Kč", "CZK"), ("CZK", "CZK"),
+                                         ("HUF", "HUF"), ("USD", "USD"), ("$", "USD"), ("AED", "AED"), ("SAR", "SAR"), ("QAR", "QAR"), ("ر.ق", "QAR")]
+        let currency = marks.first { all.contains($0.0) }?.1
+        return Result(amount: amount, merchant: String(merchant.prefix(40)), date: date, currency: currency)
     }
 }
 

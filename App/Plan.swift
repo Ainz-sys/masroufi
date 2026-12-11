@@ -85,16 +85,32 @@ struct PlanScreen: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav
     @Environment(\.palette) private var p
+    @State private var seg: Int = ["subs": 1, "goals": 2, "goal": 2, "challenge-new": 2, "split": 3, "split-detail": 3][Demo.screen ?? ""] ?? 0
 
     var body: some View {
-        let d = store.data
-        let m = Ledger.month(d)
+        let m = Ledger.month(store.data)
         let lang = store.lang
+        let subtitle = [store.t("cycleRange", ["a": Fmt.short(m.start, lang), "b": Fmt.short(m.end.addingTimeInterval(-86400), lang)]),
+                        store.t("subsSub"), store.t("goalsSub"), store.t("splitSub")][seg]
         ScrollView {
             VStack(spacing: 0) {
-                TopBar(title: store.t("plan"), subtitle: store.t("cycleRange", ["a": Fmt.short(m.start, lang), "b": Fmt.short(m.end.addingTimeInterval(-86400), lang)])) {
-                    EmptyView()
+                TopBar(title: store.t("plan"), subtitle: subtitle) { AssistantButton() }
+                PillSegments(titles: [store.t("budgetTab"), store.t("subsTab"), store.t("goalsTab"), store.t("splitTab")], selection: $seg)
+                    .padding(.bottom, 14)
+                switch seg {
+                case 1: SubscriptionsView()
+                case 2: GoalsView()
+                case 3: SplitsView()
+                default: budgetContent(m)
                 }
+            }
+            .padding(.bottom, 104)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    @ViewBuilder func budgetContent(_ m: Ledger.Month) -> some View {
+        let d = store.data
                 if m.budget <= 0 {
                     EmptyCard(icon: "budget", title: store.t("noBudgetT"), text: store.t("noBudgetP"), actions: AnyView(
                         SmallButton(title: store.t("setBudget")) { nav.sheet = .budget }))
@@ -105,10 +121,6 @@ struct PlanScreen: View {
                 }
                 linesSection
                 plannedSection
-            }
-            .padding(.bottom, 104)
-        }
-        .scrollIndicators(.hidden)
     }
 
     func modeSwitch(_ toCategory: Bool) -> some View {

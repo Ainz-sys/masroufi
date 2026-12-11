@@ -55,6 +55,7 @@ struct MainShell: View {
                     case .salary: SalaryScreen()
                     case .settings: SettingsScreen()
                     case .review: ReviewScreen()
+                    case .split(let id): SplitScreen(splitID: id)
                     }
                 }
                 .toolbar(.hidden, for: .navigationBar)
@@ -102,6 +103,14 @@ struct MainShell: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .sheet(item: $nav.sheet) { route in SheetHost(route: route) }
+        .fullScreenCover(isPresented: $nav.showReview) {
+            MonthReviewView()
+                .environmentObject(store)
+                .environmentObject(nav)
+                .environment(\.layoutDirection, store.lang == .ar ? .rightToLeft : .leftToRight)
+                .environment(\.locale, Locale(identifier: store.lang == .ar ? "ar_QA@numbers=latn" : "en_GB"))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        }
     }
 }
 
@@ -123,6 +132,11 @@ struct SheetHost: View {
             case .merchantBudget(let id): MerchantBudgetSheet(budgetID: id)
             case .fixedPlan: FixedPlanSheet()
             case .pickCategory(let id, let review): CategoryPickerSheet(txID: id, review: review)
+            case .goal(let id): GoalSheet(goalID: id)
+            case .challenge: ChallengeSheet()
+            case .split(let id): SplitSheet(splitID: id)
+            case .splitExpense(let s, let e): SplitExpenseSheet(splitID: s, expenseID: e)
+            case .assistant: AssistantScreen()
             }
         }
         .environmentObject(store)
@@ -493,6 +507,7 @@ struct SettingsScreen: View {
                                      BG(id: "graphite", key: "bgGraphite", color: Color(hex: 0x121114))]
 
     @State private var name = ""
+    @State private var refreshing = false
     @FocusState private var nameFocused: Bool
 
     func saveName() {
@@ -559,6 +574,38 @@ struct SettingsScreen: View {
                     .buttonStyle(PressStyle())
                 }
 
+                SectionHeader(store.t("currencies"), strong: false).id("currency")
+                SurfaceGroup {
+                    Menu {
+                        ForEach(Currency.all) { c in
+                            Button { store.update { $0.settings.travelCurrency = c.code } } label: {
+                                if c.code == st.travelCurrency { Label(c.flag + " " + c.name(store.lang), systemImage: "checkmark") }
+                                else { Text(c.flag + " " + c.name(store.lang) + " · " + c.code) }
+                            }
+                        }
+                    } label: {
+                        SettingRow(icon: "globe", title: store.t("travelCurrency")) {
+                            Text(Currency.info(st.travelCurrency).flag + " " + st.travelCurrency)
+                        }
+                    }
+                    RowDivider()
+                    SettingRow(icon: "transfer", title: store.t("rates"), chevron: false) {
+                        Text(ratesLine).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    RowDivider()
+                    Button {
+                        Task { refreshing = true; await store.refreshRates(force: true); refreshing = false }
+                    } label: {
+                        SettingRow(icon: "calendar", title: store.t("ratesUpdated"), chevron: false) {
+                            if refreshing { ProgressView().tint(Tok.tintInk) }
+                            else { Text(store.data.ratesDate.map { Fmt.short($0, store.lang) + " · " + Fmt.time($0) } ?? store.t("ratesNever")) }
+                        }
+                    }
+                    .buttonStyle(PressStyle())
+                }
+                Text(store.t("ratesFoot")).font(.alx(13)).foregroundStyle(p.label2).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22).padding(.top, 8)
+
                 SectionHeader(store.t("notifications"), strong: false).id("notif")
                 SurfaceGroup {
                     Button { notifTapped() } label: {
@@ -586,6 +633,12 @@ struct SettingsScreen: View {
                     toggleRow("zap", store.t("alert100d"), \.alert100)
                     RowDivider()
                     toggleRow("receipt", store.t("perTx"), \.notifyEach)
+                    RowDivider()
+                    toggleRow("subscription", store.t("renewRemind"), \.remindRenewals)
+                    RowDivider()
+                    toggleRow("shield", store.t("oddRemind"), \.notifyUnusual)
+                    RowDivider()
+                    toggleRow("news", store.t("weeklyRemind"), \.weeklySummary)
                     RowDivider()
                     Button { sendTest() } label: { SettingRow(icon: "sms", title: store.t("testNotif"), chevron: false) { EmptyView() } }
                         .buttonStyle(PressStyle())
@@ -663,6 +716,7 @@ struct SettingsScreen: View {
         .scrollDismissesKeyboard(.interactively)
         .onAppear { // screenshot check of the notifications section
             if Demo.screen == "settings-notif" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo("notif", anchor: .top) } }
+            if Demo.screen == "settings-cur" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo("currency", anchor: .top) } }
         }
         }
         }
@@ -702,6 +756,13 @@ struct SettingsScreen: View {
             if notifStatus == .denied { openSystemSettings(); return }
             Notifier.send(store.t("testNotifT"), store.t("testNotifB"))
         }
+    }
+
+    /// "1 € = 4.22 · 1 £ = 4.87"
+    var ratesLine: String {
+        let codes = store.data.settings.travelCurrency == "QAR" || ["EUR", "GBP"].contains(store.data.settings.travelCurrency)
+            ? ["EUR", "GBP"] : [store.data.settings.travelCurrency, "EUR"]
+        return "\u{200E}" + codes.map { "1 " + Currency.info($0).symbol + " = " + String(format: "%.2f", Currency.rate($0)) }.joined(separator: " · ")
     }
 
     func toggleRow(_ icon: String, _ title: String, _ kp: WritableKeyPath<Settings, Bool>) -> some View {

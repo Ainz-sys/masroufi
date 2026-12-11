@@ -4,7 +4,7 @@ import UIKit
 // MARK: - Navigation state
 
 enum AppTab: Hashable { case home, txs, plan, analytics }
-enum Route: Hashable { case detail(String), categories, guide, salary, settings, review }
+enum Route: Hashable { case detail(String), categories, guide, salary, settings, review, split(String) }
 
 enum SheetRoute: Identifiable {
     case add(paste: Bool)
@@ -16,6 +16,11 @@ enum SheetRoute: Identifiable {
     case merchantBudget(String?)
     case fixedPlan
     case pickCategory(String, review: Bool)
+    case goal(String?)
+    case challenge
+    case split(String?)
+    case splitExpense(String, String?)
+    case assistant
 
     var id: String {
         switch self {
@@ -28,6 +33,11 @@ enum SheetRoute: Identifiable {
         case .merchantBudget(let t): return "mb-\(t ?? "")"
         case .fixedPlan: return "fixed"
         case .pickCategory(let t, let r): return "pick-\(t)-\(r)"
+        case .goal(let g): return "goal-\(g ?? "")"
+        case .challenge: return "challenge"
+        case .split(let s): return "split-\(s ?? "")"
+        case .splitExpense(let s, let e): return "sx-\(s)-\(e ?? "")"
+        case .assistant: return "assistant"
         }
     }
 }
@@ -39,6 +49,8 @@ final class Nav: ObservableObject {
     @Published var sheet: SheetRoute? = nil
     @Published var toast: String? = nil
     @Published var txFilter: String? = nil
+    @Published var showReview = false          // last month's review story
+    @Published var pendingAmount: Double? = nil  // the assistant's "log it" fills the add sheet
 
     func show(_ message: String) {
         withAnimation(.easeOut(duration: 0.2)) { toast = message }
@@ -257,7 +269,11 @@ struct TxRow: View {
                     .strikethrough(!credit && tx.refunded != nil && tx.refundedFully, color: p.label2)
                     .foregroundStyle(credit ? Tok.positive : (tx.refunded != nil && tx.refundedFully ? p.label2 : p.label))
                     .environment(\.layoutDirection, .leftToRight)
-                Text(store.t("cur")).font(.alx(12.5, relativeTo: .caption)).foregroundStyle(p.label2)
+                if tx.currency != "QAR" {   // abroad: what it was in their currency
+                    Text(Currency.format(tx.amount, tx.currency)).font(.alx(12.5, .medium, relativeTo: .caption)).foregroundStyle(Tok.gold)
+                } else {
+                    Text(store.t("cur")).font(.alx(12.5, relativeTo: .caption)).foregroundStyle(p.label2)
+                }
             }
         }
         .padding(.horizontal, 16)

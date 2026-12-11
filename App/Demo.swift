@@ -92,12 +92,20 @@ enum Demo {
             add(at(cy.start, 7, 0), 22500, "Salary", "income", kind: .credit, title: ar ? "الراتب" : "Salary")
             add(at(cy.start, 10, 0), 4500, "Rent Al Sadd", "home", title: ar ? "الإيجار" : "Rent")
             if let d3 = cal.date(byAdding: .day, value: 2, to: cy.start), d3 < now { add(at(d3, 9, 0), 349, "Ooredoo", "bills") }
-            if let d5 = cal.date(byAdding: .day, value: 4, to: cy.start), d5 < now { add(at(d5, 1, 10), 56, "Netflix", "bills") }
+            if let d5 = cal.date(byAdding: .day, value: 4, to: cy.start), d5 < now {
+                add(at(d5, 1, 10), back == 0 ? 56 : 39, "Netflix", "bills", title: ar ? "نتفليكس" : "Netflix")   // the price went up this month
+            }
+            if let d7 = cal.date(byAdding: .day, value: 6, to: cy.start), d7 < now {
+                add(at(d7, 11, 0), [316, 287, 341, 298][back], "Kahramaa", "bills", title: ar ? "كهرماء" : "Kahramaa")
+            }
+            if let d11 = cal.date(byAdding: .day, value: 10, to: cy.start), d11 < now {
+                add(at(d11, 3, 0), 19.99, "Spotify", "bills", title: ar ? "سبوتيفاي" : "Spotify")
+            }
             for i in 0..<cy.days {
                 guard let day = cal.date(byAdding: .day, value: i, to: cy.start), day <= start else { break }
                 let isToday = day == start
                 if isToday { continue }   // today's transactions are added below
-                if rnd() < 0.75 { let m = rnd() < 0.5 ? "Starbucks Lusail" : "Karak Al Doha"; add(at(day, 8, Int(rnd() * 50)), amt(3, 26), m, "coffee", source: .applePay, title: names[m]) }
+                if rnd() < 0.75 && !(back == 0 && i >= 10) { let m = rnd() < 0.5 ? "Starbucks Lusail" : "Karak Al Doha"; add(at(day, 8, Int(rnd() * 50)), amt(3, 26), m, "coffee", source: .applePay, title: names[m]) }
                 if i % 2 == 0 { add(at(day, 19, 10), amt(70, 320) * k, ["Carrefour City Center", "Lulu Hypermarket", "Al Meera", "Monoprix"][Int(rnd() * 4)], "grocery") }
                 if i % 3 == 1 { let m = rnd() < 0.5 ? "Talabat" : "Snoonu"; add(at(day, 13, 20), amt(35, 95) * k, m, "food", title: names[m]) }
                 if i % 7 == 3 { add(at(day, 7, 15), amt(120, 180), "WOQOD Al Dayeen", "fuel") }
@@ -136,6 +144,46 @@ enum Demo {
             Ledger.linkRefund(&d, credit: d.transactions.count - 1, keyword: SMSParser.isRefundText(uberReversal))
         }
         d.refundsChecked = true
+
+        // a weekend in London two days ago, and a trip to Madrid last month: amounts in their currency
+        let gbp = [("Pret A Manger", 8.45, "food", 2), ("Harrods", 120.0, "shopping", 2), ("TfL Travel", 12.8, "transport", 1)]
+        for (i, x) in gbp.enumerated() {
+            let day = cal.date(byAdding: .day, value: -x.3, to: start) ?? start
+            d.transactions.append(Transaction(id: "demo-gbp\(i)", date: at(day, 13 + i, 15), amount: x.1, currency: "GBP", amountHome: Currency.toQAR(x.1, "GBP"),
+                                              kind: .debit, merchant: x.0, merchantKey: SMSParser.merchantKey(x.0), categoryID: x.2, card: "4458",
+                                              bank: "Apple Pay", source: .applePay))
+        }
+        let prevStart = Ledger.previousCycle(d, before: Ledger.month(d, now: now).start).start
+        for (i, x) in [("Zara Madrid", 79.95, "clothes"), ("Café de Oriente", 18.5, "coffee"), ("Iberia", 145.0, "travel")].enumerated() {
+            let day = cal.date(byAdding: .day, value: 8 + i, to: prevStart) ?? prevStart
+            let cat = d.categories.contains { $0.id == x.2 } ? x.2 : "shopping"
+            d.transactions.append(Transaction(id: "demo-eur\(i)", date: at(day, 12, 0), amount: x.1, currency: "EUR", amountHome: Currency.toQAR(x.1, "EUR"),
+                                              kind: .debit, merchant: x.0, merchantKey: SMSParser.merchantKey(x.0), categoryID: cat, card: "4458",
+                                              bank: "QNB", source: .sms))
+        }
+        d.ratesDate = now
+        if s == "add-eur" { d.settings.travelCurrency = "EUR" }
+
+        // goals, a challenge, and a trip with friends
+        let cal2 = Calendar.current
+        func ym(_ y: Int, _ m: Int) -> Date? { cal2.date(from: DateComponents(year: y, month: m, day: 15)) }
+        d.goals = [
+            Goal(id: "demo-goal1", name: ar ? "صلالة الصيف" : "Summer in Salalah", icon: "beach", target: 6000, saved: 4200, deadline: ym(2027, 6)),
+            Goal(id: "demo-goal2", name: ar ? "صندوق الطوارئ" : "Emergency fund", icon: "shield", target: 30000, saved: 9000),
+            Goal(id: "demo-goal3", name: ar ? "آيفون 18" : "iPhone 18", icon: "phone", target: 5200, saved: 1100, deadline: ym(2027, 9)),
+        ]
+        d.challenges = [Challenge(categoryID: "coffee", days: 7, start: cal.date(byAdding: .day, value: -3, to: start) ?? start, fine: 5)]
+        let kh = SplitMember(name: ar ? "خالد" : "Khalid"), sa = SplitMember(name: ar ? "سعود" : "Saud"), na = SplitMember(name: ar ? "ناصر" : "Nasser")
+        let all = [Split.me, kh.id, sa.id, na.id]
+        d.splits = [Split(id: "demo-split", name: ar ? "رحلة صلالة" : "Salalah trip", icon: "beach",
+                          members: [SplitMember(id: Split.me, name: ar ? "أنت" : "You"), kh, sa, na],
+                          expenses: [
+                            SplitExpense(title: ar ? "الفندق" : "Hotel", amount: 1100, paidBy: Split.me, among: all),
+                            SplitExpense(title: ar ? "عشاء الحافة" : "Dinner at Al Haffa", amount: 205, paidBy: Split.me, among: all),
+                            SplitExpense(title: ar ? "بنزين" : "Fuel", amount: 570, paidBy: kh.id, among: all),
+                            SplitExpense(title: ar ? "غداء وقهوة" : "Lunch and coffee", amount: 570, paidBy: sa.id, among: all),
+                            SplitExpense(title: ar ? "تذاكر الحديقة" : "Park tickets", amount: 975, paidBy: na.id, among: all),
+                          ])]
         return d
     }
 
@@ -154,6 +202,14 @@ enum Demo {
         case "pick": nav.path = [.review]; nav.sheet = .pickCategory("demo-snoonu", review: true)
         case "detail": nav.path = [.detail("demo-woqod")]
         case "refund": nav.path = [.detail("demo-uber")]
+        case "subs", "goals", "split": nav.tab = .plan
+        case "split-detail": nav.tab = .plan; nav.path = [.split("demo-split")]
+        case "goal": nav.tab = .plan; nav.sheet = .goal("demo-goal1")
+        case "challenge-new": nav.tab = .plan; nav.sheet = .challenge
+        case "assistant": nav.sheet = .assistant
+        case "story", "story2", "story3": nav.showReview = true
+        case "add-eur": nav.sheet = .add(paste: false)
+        case "settings-cur": nav.path = [.settings]
         case "add", "add-receipt": nav.sheet = .add(paste: false)
         case "add-paste": nav.sheet = .add(paste: true)
         case "newcat": nav.sheet = .newCategory(forTx: nil)
