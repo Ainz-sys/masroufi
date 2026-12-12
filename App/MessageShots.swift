@@ -5,6 +5,74 @@ import ImageIO
 /// A message's own date wins; otherwise the time Messages prints above it ("Today 9:41 AM", "أمس ١٠:٠٥ ص").
 enum MessageShots {
     struct Line { var text: String; var box: CGRect }
+    static var lastDebug = ""
+
+    /// The message bubbles in a screenshot, as rects in Vision's coordinates (0…1, origin bottom left).
+    /// A bubble is a filled shape: on its rows the colour stays off the background for a long stretch,
+    /// where the times and names between bubbles are only letters. nil when the background isn't one plain colour.
+    static func bubbleRegions(_ cg: CGImage) -> [CGRect]? {
+        let w = 420
+        let h = Int(Double(cg.height) * Double(w) / Double(cg.width))
+        guard h > 50 else { return nil }
+        var px = [UInt8](repeating: 0, count: w * h)
+        let ok = px.withUnsafeMutableBytes { buf -> Bool in
+            guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            ctx.interpolationQuality = .medium
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard ok else { return nil }
+        // the background: the colour at the screen's far edges, if it's one plain colour
+        var hist = [Int](repeating: 0, count: 256)
+        var samples = 0
+        for y in Int(Double(h) * 0.12)..<Int(Double(h) * 0.88) {
+            for x in [2, 4, w - 3, w - 5] { hist[Int(px[y * w + x])] += 1; samples += 1 }
+        }
+        guard let bg = hist.indices.max(by: { hist[$0] < hist[$1] }) else { return nil }
+        let near = (max(0, bg - 8)...min(255, bg + 8)).reduce(0) { $0 + hist[$1] }
+        guard samples > 0, Double(near) / Double(samples) > 0.8 else { return nil }
+        // long runs of non-background on each row, joined to the runs touching them on the row above
+        let minRun = w / 10
+        struct Run { var x0: Int; var x1: Int; var y: Int; var id: Int }
+        var parent: [Int] = []
+        func find(_ i: Int) -> Int { var i = i; while parent[i] != i { parent[i] = parent[parent[i]]; i = parent[i] }; return i }
+        var prevRuns: [Run] = []
+        var allRuns: [Run] = []
+        for y in 0..<h {
+            var runs: [Run] = []
+            var x = 0
+            while x < w {
+                if abs(Int(px[y * w + x]) - bg) > 12 {
+                    let s = x
+                    while x < w && abs(Int(px[y * w + x]) - bg) > 12 { x += 1 }
+                    if x - s >= minRun {
+                        let id = parent.count
+                        parent.append(id)
+                        runs.append(Run(x0: s, x1: x - 1, y: y, id: id))
+                    }
+                } else { x += 1 }
+            }
+            for r in runs {
+                for p in prevRuns where p.x0 <= r.x1 && r.x0 <= p.x1 {
+                    let a = find(r.id), b = find(p.id)
+                    if a != b { parent[a] = b }
+                }
+            }
+            allRuns += runs
+            prevRuns = runs
+        }
+        var boxes: [Int: (Int, Int, Int, Int)] = [:]          // x0, x1, y0, y1 in pixels, y down
+        for r in allRuns {
+            let k = find(r.id)
+            if let b = boxes[k] { boxes[k] = (min(b.0, r.x0), max(b.1, r.x1), min(b.2, r.y), max(b.3, r.y)) }
+            else { boxes[k] = (r.x0, r.x1, r.y, r.y) }
+        }
+        return boxes.values.filter { $0.3 - $0.2 >= max(6, h / 120) && $0.1 - $0.0 >= w / 8 && $0.1 - $0.0 < w - 4 }.map { b in
+            CGRect(x: CGFloat(b.0) / CGFloat(w), y: 1 - CGFloat(b.3 + 1) / CGFloat(h),
+                   width: CGFloat(b.1 - b.0 + 1) / CGFloat(w), height: CGFloat(b.3 - b.2 + 1) / CGFloat(h))
+        }
+    }
 
     /// When the screenshot was taken, so "Today", "Yesterday" and "Thursday" mean the right days.
     static func taken(_ data: Data) -> Date? {
@@ -91,39 +159,73 @@ enum MessageShots {
         let hs = lines.map(\.box.height).sorted()
         guard !hs.isEmpty else { return nil }
         let lh = hs[hs.count / 2]
-        // the times between bubbles, read again larger
+        let regions = image.cgImage.flatMap { bubbleRegions($0) } ?? []
+        func inBubble(_ l: Line) -> Bool { regions.contains { $0.contains(CGPoint(x: l.box.midX, y: l.box.midY)) } }
+        // the times between bubbles (never a line inside a bubble), read again larger
         var stamps: [Int: Date] = [:]
-        for (i, l) in lines.enumerated() where abs(l.box.midX - 0.5) < 0.13 && l.box.width < 0.62 && stamp(l.text, ref: ref) != nil {
+        for (i, l) in lines.enumerated() where abs(l.box.midX - 0.5) < 0.13 && l.box.width < 0.62 && !inBubble(l) && stamp(l.text, ref: ref) != nil {
             if let cg = image.cgImage, let again = await reread(l, in: cg), let st = stamp(again, ref: ref) { stamps[i] = st }
             else { stamps[i] = stamp(l.text, ref: ref) }
         }
 
-        // lines → bubbles: lines close together and starting (or, for Arabic, ending) at the same edge
+        // lines → bubbles. Best: the bubbles' own grey shapes found in the picture, each line belonging to the shape
+        // it sits in (so an Arabic line over an English one in the same bubble stays together). Without them
+        // (a picture background): lines close together and in the same column.
         struct Bubble { var lines: [Line]; var stamp: Date?; var firstAfterStamp: Bool }
         var bubbles: [Bubble] = []
-        var current: [Line] = []
         var stampNow: Date? = nil
         var fresh = false
-        func flush() {
-            guard !current.isEmpty else { return }
-            bubbles.append(Bubble(lines: current, stamp: stampNow, firstAfterStamp: fresh))
-            fresh = false
-            current = []
-        }
-        for (i, l) in lines.enumerated() {
-            if let st = stamps[i] { flush(); stampNow = st; fresh = true; continue }
-            if let last = current.last {
-                let gap = last.box.minY - l.box.maxY
-                // same bubble: close below, and in the same column (an Arabic line over an English one in one bubble
-                // starts and ends elsewhere but still sits over it)
-                let overlap = min(last.box.maxX, l.box.maxX) - max(last.box.minX, l.box.minX)
-                let sameColumn = abs(last.box.minX - l.box.minX) < 0.05 || abs(last.box.maxX - l.box.maxX) < 0.05
-                    || overlap > 0.6 * min(last.box.width, l.box.width)
-                if gap > lh * 0.75 || !sameColumn { flush() }
+        var debug = ""
+        if !regions.isEmpty {
+            var owner = [Int: Int]()
+            for (i, l) in lines.enumerated() where stamps[i] == nil {
+                let c = CGPoint(x: l.box.midX, y: l.box.midY)
+                if let r = regions.indices.filter({ regions[$0].contains(c) }).min(by: { regions[$0].width * regions[$0].height < regions[$1].width * regions[$1].height }) {
+                    owner[i] = r
+                }
             }
-            current.append(l)
+            // stamps and bubbles in screen order
+            enum Event { case stamp(Date), bubble(Int) }
+            var events: [(CGFloat, Event)] = stamps.map { (lines[$0.key].box.midY, Event.stamp($0.value)) }
+            for r in Set(owner.values) { events.append((regions[r].maxY, Event.bubble(r))) }
+            for (_, e) in events.sorted(by: { $0.0 > $1.0 }) {
+                switch e {
+                case .stamp(let d): stampNow = d; fresh = true
+                case .bubble(let r):
+                    let ls = owner.filter { $0.value == r }.map(\.key).sorted().map { lines[$0] }
+                    bubbles.append(Bubble(lines: ls, stamp: stampNow, firstAfterStamp: fresh))
+                    fresh = false
+                }
+            }
+            if Demo.active {
+                debug = "regions=\(regions.count)\n" + lines.enumerated().map { i, l in
+                    String(format: "  [%@] x%.2f-%.2f y%.2f-%.2f %@", stamps[i] != nil ? "T" : owner[i].map { "b\($0)" } ?? "-",
+                           l.box.minX, l.box.maxX, l.box.minY, l.box.maxY, l.text)
+                }.joined(separator: "\n")
+            }
+        } else {
+            var current: [Line] = []
+            func flush() {
+                guard !current.isEmpty else { return }
+                bubbles.append(Bubble(lines: current, stamp: stampNow, firstAfterStamp: fresh))
+                fresh = false
+                current = []
+            }
+            for (i, l) in lines.enumerated() {
+                if let st = stamps[i] { flush(); stampNow = st; fresh = true; continue }
+                if let last = current.last {
+                    let gap = last.box.minY - l.box.maxY
+                    let overlap = min(last.box.maxX, l.box.maxX) - max(last.box.minX, l.box.minX)
+                    let sameColumn = abs(last.box.minX - l.box.minX) < 0.05 || abs(last.box.maxX - l.box.maxX) < 0.05
+                        || overlap > 0.6 * min(last.box.width, l.box.width)
+                    if gap > lh * 0.75 || !sameColumn { flush() }
+                }
+                current.append(l)
+            }
+            flush()
+            if Demo.active { debug = "regions=none\n" }
         }
-        flush()
+        lastDebug = debug
 
         // bubble texts → messages; the Arabic and English halves of one message (one bubble, or two bubbles
         // one right under the other) become one transaction

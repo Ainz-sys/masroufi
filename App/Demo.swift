@@ -179,6 +179,7 @@ enum Demo {
                 }
                 if first == nil { first = r }
                 out += "RESULT kind=\(r.kind) bank=\(r.bank) rows=\(r.rows.count) checked=\(r.checked)/\(r.checkable) scanned=\(r.scanned) via=\(r.via) t=\(String(format: "%.2f", Date().timeIntervalSince(t1)))\n"
+                if r.kind == .messages { out += MessageShots.lastDebug + "\n" }
                 out += rowsDump(r)
             } catch { out += "ERROR \(error)\n" }
             try? out.write(to: dump, atomically: true, encoding: .utf8)
@@ -216,7 +217,7 @@ enum Demo {
     static func rowsDump(_ r: ImportResult) -> String {
         let df = DateFormatter(); df.locale = Locale(identifier: "en_US_POSIX"); df.dateFormat = "yyyy-MM-dd HH:mm"
         return r.rows.map { x in
-            "ROW|\(df.string(from: x.date))|\(x.hasTime ? 1 : 0)|\(x.kind == .credit ? "C" : "D")|\(String(format: "%.2f", x.amountHome))|\(x.currency) \(String(format: "%.2f", x.amount))|\(x.merchant)|\(x.raw.replacingOccurrences(of: "|", with: "/"))|\(x.balance.map { String(format: "%.2f", $0) } ?? "-")|\(x.balanceOK.map { $0 ? "ok" : "BAD" } ?? "-")|\(x.card)|inc=\(x.include ? 1 : 0) dup=\(x.duplicate ? 1 : 0) guess=\(x.dateGuess ? 1 : 0)\n"
+            "ROW|\(df.string(from: x.date))|\(x.hasTime ? 1 : 0)|\(x.kind == .credit ? "C" : "D")|\(String(format: "%.2f", x.amountHome))|\(x.currency) \(String(format: "%.2f", x.amount))|\(x.merchant)|\(x.raw.replacingOccurrences(of: "|", with: "/").replacingOccurrences(of: "\n", with: " / "))|\(x.balance.map { String(format: "%.2f", $0) } ?? "-")|\(x.balanceOK.map { $0 ? "ok" : "BAD" } ?? "-")|\(x.card)|inc=\(x.include ? 1 : 0) dup=\(x.duplicate ? 1 : 0) guess=\(x.dateGuess ? 1 : 0)\n"
         }.joined()
     }
 
