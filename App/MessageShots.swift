@@ -152,10 +152,8 @@ enum MessageShots {
 
     static func read(_ data: Data, image: UIImage, cells: [OCRCell], existing: AppData) async -> ImportResult? {
         let ref = taken(data) ?? Date()
-        let lines = OCR.rows(cells).compactMap { row -> Line? in
-            guard let first = row.first else { return nil }
-            return Line(text: row.map(\.text).joined(separator: " "), box: row.dropFirst().reduce(first.box) { $0.union($1.box) })
-        }.sorted { $0.box.midY > $1.box.midY }                       // top of the screen first
+        // one line per piece of text the reader found (bubbles are found by shape, so lines needn't be glued across)
+        let lines = cells.map { Line(text: $0.text, box: $0.box) }.sorted { $0.box.midY > $1.box.midY }   // top of the screen first
         let hs = lines.map(\.box.height).sorted()
         guard !hs.isEmpty else { return nil }
         let lh = hs[hs.count / 2]

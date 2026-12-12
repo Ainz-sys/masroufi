@@ -348,7 +348,7 @@ def messages_shot(path, items, when, dark=False, rtl=False, contact="QIB", fsz=5
         if kind == "stamp":
             y += 28; tw = d.textlength(text, font=fs); d.text(((W-tw)/2, y), text, font=fs, fill=grey); y += 70; continue
         # "bi": one bubble holding the Arabic text (right-aligned) and then the English text (left-aligned)
-        parts = [(wrap(text[0]), True), (wrap(text[1]), False)] if kind == "bi" else [(wrap(text), rtl)]
+        parts = [(wrap(text[0]), True), (wrap(text[1]), False)] if kind == "bi" else [(wrap(text), rtl or any('\u0600' <= ch <= '\u06ff' for ch in text))]
         lines = [(l, r) for ls, r in parts for l in ls]
         bw = max(d.textlength(l, font=f) for l, _ in lines) + 60; bh = len(lines)*int(fsz*1.27) + 34
         x0 = W - 40 - bw if rtl else 40
