@@ -148,7 +148,7 @@ extension L10n {
         "otherAmounts": ("مبالغ ثانية بالإيصال:", "Other amounts on it:"),
         // import (1.5)
         "importT": ("استيراد", "Import"), "importRow": ("استيراد كشف حساب أو ملف CSV", "Import a statement or CSV"),
-        "importHead": ("أضف عملياتك من ملف", "Add your transactions from a file"),
+        "importHead": ("أضف عملياتك من ملف أو صور", "Add your transactions from files or screenshots"),
         "importStmt": ("كشف حساب البنك: PDF أو Excel أو CSV من تطبيق البنك أو الإيميل، لأي فترة (٣ أو ٦ شهور…). أو صور شاشة لصفحاته، تقدر تختار أكثر من صورة.", "A bank statement: PDF, Excel or CSV from your bank’s app or email, for any period (3 or 6 months…). Or screenshots of its pages; you can pick several."),
         "importCSV": ("ملف CSV صدّرته من مصروفي (أي نسخة).", "A CSV you exported from Masroufi (any version)."),
         "importSafe": ("ما نغيّر ولا نحذف أي عملية عندك. اللي موجود أصلاً ننطّه، والجديد بس ينضاف.", "Nothing you have is changed or deleted. What’s already there is skipped; only new ones are added."),
