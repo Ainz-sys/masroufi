@@ -42,6 +42,7 @@ struct ImportResult {
     var checked = 0          // lines whose running balance matched
     var checkable = 0        // lines that had a balance to check
     var scanned = false      // read from a picture (less certain)
+    var via = ""             // how a PDF was read in the end
 
     var newRows: [ImportRow] { rows.filter { $0.include && !$0.duplicate } }
     var duplicates: Int { rows.filter(\.duplicate).count }
@@ -67,14 +68,35 @@ enum Importer {
         let lower = name.lowercased()
         var lines: [[TCell]] = []
         var allText = ""
-        var scanned = false
         if data.starts(with: [0x25, 0x50, 0x44, 0x46]) || lower.hasSuffix(".pdf") {          // %PDF
             guard let doc = PDFDocument(data: data) else { throw ImportFailure.unreadable }
             if doc.isLocked {
                 guard let pw = password, doc.unlock(withPassword: pw) else { throw ImportFailure.locked }
             }
-            let r = await PDFTable.lines(doc)
-            lines = r.lines; allText = r.text; scanned = r.scanned
+            // read it more than one way when the running balance doesn't agree with the first reading
+            func attempt(_ mode: PDFTable.Mode) async -> ImportResult? {
+                let r = await PDFTable.lines(doc, mode: mode)
+                guard var res = Statement.parse(r.lines, text: r.text, existing: existing) else { return nil }
+                res.scanned = r.scanned
+                res.via = "\(mode)"
+                return res
+            }
+            func score(_ r: ImportResult?) -> (Double, Int) {
+                guard let r, !r.rows.isEmpty else { return (-1, 0) }
+                return (r.checkable > 0 ? Double(r.checked) / Double(r.checkable) : 0.5, r.rows.count)
+            }
+            var best = await attempt(.glyphs)
+            if best?.scanned != true && score(best).0 < 1 {
+                let alt = await attempt(.indexes)
+                if score(alt) > score(best) { best = alt }
+            }
+            if best?.scanned != true, best == nil || best!.rows.isEmpty || (best!.checkable > 0 && score(best).0 < 0.8) {
+                let pics = await attempt(.pictures)
+                if score(pics) > score(best) { best = pics }
+            }
+            guard var res = best else { throw ImportFailure.noTable }
+            Dedupe.mark(&res.rows, existing: existing.transactions, own: false)
+            return res
         } else if data.starts(with: [0x50, 0x4B, 0x03, 0x04]) || lower.hasSuffix(".xlsx") {    // zip (Excel)
             guard let rows = XLSX.rows(data) else { throw ImportFailure.unreadable }
             lines = grid(rows)
@@ -91,7 +113,6 @@ enum Importer {
             allText = String(text.prefix(4000))
         }
         guard var res = Statement.parse(lines, text: allText, existing: existing) else { throw ImportFailure.noTable }
-        res.scanned = scanned
         Dedupe.mark(&res.rows, existing: existing.transactions, own: false)
         return res
     }
@@ -340,11 +361,14 @@ enum Statement {
         var drafts: [Draft] = []
         var previous: [TCell] = []
         var undo: (index: Int, desc: [String])? = nil      // the last line glued to a transaction, in case it was half a header
+        var previousWasHeader = false
+        func hasValues(_ l: [TCell]) -> Bool { l.contains { money($0.text) != nil || date($0.text, dayFirst: dayFirst) != nil } }
         for line in lines {
             defer { previous = line }
-            if let h = Statement.header(line) { header = h; undo = nil; continue }
+            if let h = Statement.header(line) { header = h; undo = nil; previousWasHeader = true; continue }
+            defer { previousWasHeader = false }
             // headers printed on two lines ("Transaction" over "Date")
-            if !previous.isEmpty, let h = Statement.header(stack(previous, line)) {
+            if !previous.isEmpty, !previousWasHeader, !hasValues(previous), !hasValues(line), let h = Statement.header(stack(previous, line)) {
                 header = h
                 if let u = undo, u.index < drafts.count { drafts[u.index].desc = u.desc }
                 undo = nil
@@ -507,10 +531,30 @@ enum Statement {
     }
 
     /// The merchant out of a statement line: without card numbers, dates, references and payment words.
+    static let countries: Set<String> = ["QA", "AE", "SA", "KW", "BH", "OM", "EG", "JO", "LB", "GB", "UK", "US", "USA", "IE", "FR", "ES", "MC", "IT", "DE",
+                                         "NL", "BE", "CH", "AT", "PT", "GR", "TR", "SE", "NO", "DK", "FI", "PL", "CZ", "HU", "IN", "TH", "MY", "SG", "JP", "AU", "CA", "LU"]
+    static let cities: Set<String> = ["DOHA", "QATAR", "DUBAI", "LONDON", "PARIS", "MADRID", "BARCELONA", "MONACO", "CORK", "DUBLIN", "AMSTERDAM", "LUXEMBOURG",
+                                      "ISTANBUL", "MILAN", "MILANO", "ROME", "ROMA", "RIYADH", "MUNICH", "BERLIN", "ZURICH", "GENEVA", "VIENNA", "PRAGUE", "NICE", "LISBON", "ATHENS"]
+    static let acronyms: Set<String> = ["ATM", "QNB", "CBQ", "QIB", "KFC", "H&M", "BMW", "DHL", "UPS", "IKEA", "HSBC", "QIIB", "MCDONALDS", "CDM", "POS"]
+
+    /// "APPLE.COM/BILL CORK IE" → "Apple.com Bill"; Arabic and mixed-case names are left as written.
     static func merchant(from desc: String) -> String {
         let ns = desc as NSString
         var s = junkRE.stringByReplacingMatches(in: desc, range: NSRange(location: 0, length: ns.length), withTemplate: " ")
+        s = s.replacingOccurrences(of: #"(?i)\brate\s*[0-9.,]+"#, with: " ", options: .regularExpression)
         s = s.replacingOccurrences(of: #"[\s\-/,:*#]+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        var words = s.split(separator: " ").map(String.init)
+        if words.count > 1, let last = words.last, countries.contains(last) { words.removeLast() }       // country code at the end
+        if words.count > 1, let last = words.last, cities.contains(last) { words.removeLast() }          // then the city
+        let letters = words.joined().filter(\.isLetter)
+        if !letters.isEmpty, letters == letters.uppercased(), letters.unicodeScalars.allSatisfy({ $0.isASCII }) {   // ALL CAPS → Title Case
+            words = words.map { w in
+                if acronyms.contains(w) { return w }
+                if w.count <= 4, w.contains(where: \.isLetter), !w.lowercased().contains(where: { "aeiouy".contains($0) }) { return w }   // QNB, PS
+                return w.prefix(1).uppercased() + w.dropFirst().lowercased()
+            }
+        }
+        s = words.joined(separator: " ")
         let cleaned = SMSParser.cleanMerchant(s)
         return cleaned.isEmpty ? String(desc.prefix(40)) : cleaned
     }
@@ -561,30 +605,33 @@ enum Dedupe {
 
 enum PDFTable {
 
-    static func lines(_ doc: PDFDocument) async -> (lines: [[TCell]], text: String, scanned: Bool) {
+    /// glyphs: each character asked for on its own (default) · indexes: the page text with character boxes (faster, sometimes off)
+    /// · pictures: the pages rendered and read like a photo (scanned statements)
+    enum Mode { case glyphs, indexes, pictures }
+
+    static func lines(_ doc: PDFDocument, mode: Mode = .glyphs) async -> (lines: [[TCell]], text: String, scanned: Bool) {
         var all: [[TCell]] = []
         var text = ""
-        for p in 0..<doc.pageCount {
-            guard let page = doc.page(at: p) else { continue }
-            let s = page.string ?? ""
-            text += s + "\n"
-            all += pageLines(page, s, index: p)
-        }
-        if text.filter({ $0.isLetter || $0.isNumber }).count < 40 {      // a scanned statement: read the pictures
-            all = []
+        for p in 0..<doc.pageCount { text += (doc.page(at: p)?.string ?? "") + "\n" }
+        if mode != .pictures && text.filter({ $0.isLetter || $0.isNumber }).count >= 40 {
             for p in 0..<doc.pageCount {
                 guard let page = doc.page(at: p) else { continue }
-                let b = page.bounds(for: .mediaBox)
-                let img = page.thumbnail(of: CGSize(width: b.width * 2.5, height: b.height * 2.5), for: .mediaBox)
-                let cells = await OCR.cells(img)
-                text += cells.map(\.text).joined(separator: " ") + "\n"
-                for row in OCR.rows(cells) {
-                    all.append(row.map { TCell(text: $0.text, minX: $0.box.minX * 1000, maxX: $0.box.maxX * 1000, y: $0.box.midY * b.height, page: p) })
-                }
+                all += pageLines(page, index: p, byIndex: mode == .indexes)
             }
-            return (all, text, true)
+            return (all, text, false)
         }
-        return (all, text, false)
+        // a scanned statement: read the pictures
+        for p in 0..<doc.pageCount {
+            guard let page = doc.page(at: p) else { continue }
+            let b = page.bounds(for: .mediaBox)
+            let img = page.thumbnail(of: CGSize(width: b.width * 2.5, height: b.height * 2.5), for: .mediaBox)
+            let cells = await OCR.cells(img)
+            text += cells.map(\.text).joined(separator: " ") + "\n"
+            for row in OCR.rows(cells) {
+                all.append(row.map { TCell(text: $0.text, minX: $0.box.minX * 1000, maxX: $0.box.maxX * 1000, y: $0.box.midY * b.height, page: p) })
+            }
+        }
+        return (all, text, true)
     }
 
     struct Glyph {
@@ -598,24 +645,13 @@ enum PDFTable {
 
     /// Every visible character with its box. `page.string` usually lines up with the character indexes;
     /// when a spot check shows it doesn't, each character is asked for on its own (slower, always right).
-    static func glyphs(_ page: PDFPage) -> [Glyph] {
+    static func glyphs(_ page: PDFPage, byIndex: Bool) -> [Glyph] {
         let n = page.numberOfCharacters
         guard n > 0 else { return [] }
         let ns = (page.string ?? "") as NSString
         func blank(_ x: String) -> Bool { x.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        var aligned = ns.length == n
-        if aligned {
-            var i = 0
-            let step = max(1, n / 40)
-            while i < n {
-                let mine = ns.substring(with: NSRange(location: i, length: 1))
-                if let theirs = page.selection(for: NSRange(location: i, length: 1))?.string, !(blank(theirs) && blank(mine)), theirs != mine {
-                    aligned = false; break
-                }
-                i += step
-            }
-        }
-        lastMode = aligned ? "aligned" : "per-character"
+        let aligned = byIndex && ns.length == n
+        lastMode = aligned ? "indexes" : "glyphs"
         var out: [Glyph] = []
         out.reserveCapacity(n)
         for i in 0..<n {
@@ -634,10 +670,23 @@ enum PDFTable {
         return out
     }
 
+    /// Words in the order they're read: a mostly-Arabic cell reads right to left (Latin and number runs keep their order);
+    /// in a mostly-Latin cell only the Arabic runs turn around.
+    static func logical(_ words: [String], _ isAr: [Bool]) -> [String] {
+        guard isAr.contains(true) else { return words }
+        let rtl = isAr.filter { $0 }.count * 2 > isAr.count
+        var runs: [(ar: Bool, w: [String])] = []
+        for (w, a) in zip(words, isAr) {
+            if let last = runs.last, last.ar == a { runs[runs.count - 1].w.append(w) } else { runs.append((a, [w])) }
+        }
+        if rtl { return runs.reversed().flatMap { $0.ar ? Array($0.w.reversed()) : $0.w } }
+        return runs.flatMap { $0.ar ? Array($0.w.reversed()) : $0.w }
+    }
+
     /// Characters → lines (by how much they overlap up and down, so commas and dots stay on their line)
     /// → words and cells (by the gaps between them, measured against the line's own letter width).
-    static func pageLines(_ page: PDFPage, _ s: String, index: Int) -> [[TCell]] {
-        let gs = glyphs(page)
+    static func pageLines(_ page: PDFPage, index: Int, byIndex: Bool) -> [[TCell]] {
+        let gs = glyphs(page, byIndex: byIndex)
         guard !gs.isEmpty else { return [] }
         struct Line { var lo: CGFloat; var hi: CGFloat; var hasCore: Bool; var g: [Glyph] }
         var lines: [Line] = []
@@ -681,14 +730,13 @@ enum PDFTable {
             }
             let y = (line.lo + line.hi) / 2
             return cells.map { words in
-                let rtl = words.contains { $0.contains(where: \.arabic) }
-                var texts = words.map { w -> String in
+                let isAr = words.map { $0.contains(where: \.arabic) }
+                let texts = words.map { w -> String in
                     let ordered = w.contains(where: \.arabic) ? Array(w.reversed()) : w
                     return ordered.map(\.ch).joined().precomposedStringWithCompatibilityMapping
                 }
-                if rtl { texts.reverse() }
                 let all = words.flatMap { $0 }
-                return TCell(text: texts.joined(separator: " "), minX: all.map(\.rect.minX).min() ?? 0, maxX: all.map(\.rect.maxX).max() ?? 0, y: y, page: index)
+                return TCell(text: logical(texts, isAr).joined(separator: " "), minX: all.map(\.rect.minX).min() ?? 0, maxX: all.map(\.rect.maxX).max() ?? 0, y: y, page: index)
             }
         }
     }

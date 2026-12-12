@@ -167,7 +167,7 @@ enum Demo {
                     r = try await Importer.read(data, name: f, password: "1234", existing: AppData())
                 }
                 if first == nil { first = r }
-                out += "RESULT kind=\(r.kind) bank=\(r.bank) rows=\(r.rows.count) checked=\(r.checked)/\(r.checkable) scanned=\(r.scanned) t=\(String(format: "%.2f", Date().timeIntervalSince(t1)))\n"
+                out += "RESULT kind=\(r.kind) bank=\(r.bank) rows=\(r.rows.count) checked=\(r.checked)/\(r.checkable) scanned=\(r.scanned) via=\(r.via) t=\(String(format: "%.2f", Date().timeIntervalSince(t1)))\n"
                 for x in r.rows {
                     out += "ROW|\(df.string(from: x.date))|\(x.hasTime ? 1 : 0)|\(x.kind == .credit ? "C" : "D")|\(String(format: "%.2f", x.amountHome))|\(x.currency) \(String(format: "%.2f", x.amount))|\(x.merchant)|\(x.raw)|\(x.balance.map { String(format: "%.2f", $0) } ?? "-")|\(x.balanceOK.map { $0 ? "ok" : "BAD" } ?? "-")|\(x.card)\n"
                 }

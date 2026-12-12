@@ -174,5 +174,33 @@ from reportlab.lib.utils import ImageReader
 c = canvas.Canvas(os.path.join(HERE,"8_qnb_scan.pdf"), pagesize=(595,842)); c.drawImage(ImageReader(buf),0,0,595,842); c.save()
 expected["8_qnb_scan.pdf"] = expected["1_qnb.pdf"][:8]
 
+# 9. Arabic table laid out right to left, Arabic-Indic digits
+def ind(t): return t.translate(str.maketrans("0123456789,.","٠١٢٣٤٥٦٧٨٩٬٫"))
+rtl = [("01/11/2026","مشتريات - كارفور",230.50,None),("03/11/2026","سحب نقدي - صراف آلي",400,None),
+       ("05/11/2026","حوالة واردة",None,2000),("08/11/2026","اشتراك نتفليكس",45,None)]
+c = canvas.Canvas(os.path.join(HERE,"9_rtl_arabic.pdf"), pagesize=(595,842))
+c.setFont('DejaVu',13); c.drawRightString(565,810,ar("مصرف الريان - كشف حساب"))
+c.setFont('DejaVu',9); xs_r=[565,480,260,180,100]
+y=770
+for k,h in enumerate(["التاريخ","البيان","مدين","دائن","الرصيد"]): c.drawRightString(xs_r[k],y,ar(h))
+y-=20; bal=5000.0
+c.drawRightString(xs_r[1],y,ar("الرصيد الافتتاحي")); c.drawRightString(xs_r[4],y,ind(money(bal))); y-=16
+for d,desc,dr,cr in rtl:
+    bal += (cr or 0)-(dr or 0)
+    c.drawRightString(xs_r[0],y,ind(d)); c.drawRightString(xs_r[1],y,ar(desc))
+    if dr: c.drawRightString(xs_r[2],y,ind(money(dr)))
+    if cr: c.drawRightString(xs_r[3],y,ind(money(cr)))
+    c.drawRightString(xs_r[4],y,ind(money(bal))); y-=16
+c.save()
+expected["9_rtl_arabic.pdf"] = [[iso(d), dr or cr, "D" if dr else "C", desc.split()[-1]] for d,desc,dr,cr in rtl]
+
+# 10. Arabic CSV with a BOM, one signed amount column, ISO dates
+arcsv = [("2026-11-02","شراء - طلبات",-58.00),("2026-11-04","راتب",10000.00),("2026-11-06","فاتورة كهرماء",-310.25)]
+bal=2000.0; out=["\ufeffالتاريخ,الوصف,المبلغ,الرصيد"]
+for d,desc,amt in arcsv:
+    bal=round(bal+amt,2); out.append(f'{d},"{desc}",' + (f'"{money(amt)}"' if amt>0 else f'{amt:.2f}') + f',"{money(bal)}"')
+open(os.path.join(HERE,"10_arabic.csv"),"w",encoding="utf-8").write("\n".join(out)+"\n")
+expected["10_arabic.csv"] = [[d, abs(a), "C" if a>0 else "D", desc.split()[-1]] for d,desc,a in arcsv]
+
 json.dump(expected, open(os.path.join(HERE,"expected.json"),"w"), ensure_ascii=False, indent=0)
 print("ok", sorted(expected))
