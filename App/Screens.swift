@@ -24,6 +24,11 @@ struct RootView: View {
         .tint(Tok.tint)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)   // grows with the user's text size, without breaking words apart
         .onAppear { Demo.apply(nav: nav) }
+        .onOpenURL { url in   // a statement or CSV shared to Masroufi
+            guard url.isFileURL, store.data.settings.onboarded else { return }
+            nav.importURL = url
+            nav.sheet = .importFile
+        }
     }
 }
 
@@ -132,6 +137,7 @@ struct SheetHost: View {
             case .merchantBudget(let id): MerchantBudgetSheet(budgetID: id)
             case .fixedPlan: FixedPlanSheet()
             case .pickCategory(let id, let review): CategoryPickerSheet(txID: id, review: review)
+            case .importFile: ImportSheet()
             case .goal(let id): GoalSheet(goalID: id)
             case .challenge: ChallengeSheet()
             case .split(let id): SplitSheet(splitID: id)
@@ -690,6 +696,11 @@ struct SettingsScreen: View {
                     RowDivider()
                     Button { nav.sheet = .add(paste: true) } label: { SettingRow(icon: "sms", title: store.t("pasteOld")) { EmptyView() } }
                         .buttonStyle(PressStyle())
+                    RowDivider()
+                    Button { nav.sheet = .importFile } label: {
+                        SettingRow(icon: "bank", title: store.t("importRow")) { EmptyView() }
+                    }
+                    .buttonStyle(PressStyle())
                     RowDivider()
                     ShareLink(item: CSVFile(text: Ledger.csv(store.data)), preview: SharePreview("masroufi.csv")) {
                         SettingRow(icon: "export", title: store.t("export")) { EmptyView() }

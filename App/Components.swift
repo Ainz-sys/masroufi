@@ -21,6 +21,7 @@ enum SheetRoute: Identifiable {
     case split(String?)
     case splitExpense(String, String?)
     case assistant
+    case importFile
 
     var id: String {
         switch self {
@@ -38,6 +39,7 @@ enum SheetRoute: Identifiable {
         case .split(let s): return "split-\(s ?? "")"
         case .splitExpense(let s, let e): return "sx-\(s)-\(e ?? "")"
         case .assistant: return "assistant"
+        case .importFile: return "import"
         }
     }
 }
@@ -51,6 +53,7 @@ final class Nav: ObservableObject {
     @Published var txFilter: String? = nil
     @Published var showReview = false          // last month's review story
     @Published var pendingAmount: Double? = nil  // the assistant's "log it" fills the add sheet
+    @Published var importURL: URL? = nil          // a file opened with Masroufi from Files, Mail or the bank's app
 
     func show(_ message: String) {
         withAnimation(.easeOut(duration: 0.2)) { toast = message }
@@ -223,6 +226,7 @@ struct TxRow: View {
         case .applePay: return "apple.logo"
         case .receipt: return "doc.text.viewfinder"
         case .manual: return "pencil"
+        case .statement: return "building.columns"
         }
     }
     var sourceName: String {
@@ -231,6 +235,7 @@ struct TxRow: View {
         case .applePay: return store.t("applePay")
         case .receipt: return store.t("receipt")
         case .manual: return store.t("manual")
+        case .statement: return store.t("statementSrc")
         }
     }
 

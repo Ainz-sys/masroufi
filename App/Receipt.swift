@@ -3,97 +3,175 @@ import UIKit
 import Vision
 import VisionKit
 
-/// Reads a receipt photo on the iPhone (Vision text recognition): the total, the shop and the date.
-enum ReceiptReader {
-    struct Result { var amount: Double?; var merchant: String; var date: Date?; var currency: String? = nil }
+/// A piece of text found in a picture, with where it sits (Vision's normalized box: origin bottom-left).
+struct OCRCell: Hashable {
+    let text: String
+    let box: CGRect
+    var midY: CGFloat { box.midY }
+}
 
-    static func read(_ image: UIImage) async -> Result {
-        let lines = await recognize(image)
-        return parse(lines)
+/// Text recognition shared by receipts and scanned statements.
+enum OCR {
+    static func cells(_ image: UIImage) async -> [OCRCell] {
+        guard let cg = image.cgImage else { return [] }
+        return await cells(cg, orientation: CGImagePropertyOrientation(image.imageOrientation))
     }
 
-    static func recognize(_ image: UIImage) async -> [String] {
-        guard let cg = image.cgImage else { return [] }
-        let orientation = CGImagePropertyOrientation(image.imageOrientation)
-        return await withCheckedContinuation { cont in
+    static func cells(_ cg: CGImage, orientation: CGImagePropertyOrientation = .up) async -> [OCRCell] {
+        await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let req = VNRecognizeTextRequest()
                 req.recognitionLevel = .accurate
-                req.usesLanguageCorrection = true
+                req.usesLanguageCorrection = false        // "correcting" words also changes digits: 45.50 → 45.60
+                req.minimumTextHeight = 0
                 if let langs = try? req.supportedRecognitionLanguages() {
-                    let wanted = ["en-US", "ar-SA"].filter { langs.contains($0) }
+                    let wanted = ["en-US", "fr-FR", "de-DE", "es-ES", "it-IT", "pt-BR", "ar-SA"].filter { langs.contains($0) }
                     if !wanted.isEmpty { req.recognitionLanguages = wanted }
                 }
                 let handler = VNImageRequestHandler(cgImage: cg, orientation: orientation)
                 try? handler.perform([req])
-                let lines = req.results?.compactMap { $0.topCandidates(1).first?.string } ?? []
-                cont.resume(returning: lines)
+                let out: [OCRCell] = (req.results ?? []).compactMap { obs in
+                    guard let t = obs.topCandidates(1).first?.string.trimmingCharacters(in: .whitespaces), !t.isEmpty else { return nil }
+                    return OCRCell(text: t, box: obs.boundingBox)
+                }
+                cont.resume(returning: out)
             }
         }
     }
 
-    private static let numberRE = try! NSRegularExpression(pattern: "[0-9]{1,3}(?:,[0-9]{3})+(?:\\.[0-9]{1,3})?|[0-9]+(?:\\.[0-9]{1,3})?")
-    private static let dateRE = try! NSRegularExpression(pattern: "\\b([0-3]?[0-9])[/.-]([01]?[0-9])[/.-]((?:20)?[0-9]{2})\\b")
+    /// Cells on the same line of the picture, top to bottom, each line left to right.
+    static func rows(_ cells: [OCRCell]) -> [[OCRCell]] {
+        let sorted = cells.sorted { $0.midY > $1.midY }
+        var rows: [[OCRCell]] = []
+        for c in sorted {
+            if let last = rows.last, let ref = last.first {
+                let h = min(ref.box.height, c.box.height)
+                if abs(ref.midY - c.midY) < max(0.004, h * 0.55) {
+                    rows[rows.count - 1].append(c)
+                    continue
+                }
+            }
+            rows.append([c])
+        }
+        return rows.map { $0.sorted { $0.box.minX < $1.box.minX } }
+    }
+}
 
-    static func numbers(_ line: String) -> [Double] {
-        let s = SMSParser.normalize(line)
+/// Reads a receipt photo on the iPhone (Vision text recognition): the total, the shop, the date and the currency.
+enum ReceiptReader {
+    struct Result {
+        var amount: Double?
+        var merchant: String
+        var date: Date?
+        var hasTime = false
+        var currency: String? = nil
+        var candidates: [Double] = []     // other amounts found, offered as one-tap choices
+    }
+
+    static func read(_ image: UIImage) async -> Result {
+        let cells = await OCR.cells(image)
+        return parse(rows: OCR.rows(cells))
+    }
+
+    private static let priceRE = try! NSRegularExpression(pattern: #"(?<![0-9])(?:[0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]+)(?:[.,][0-9]{1,2})?(?![0-9])"#)
+
+    /// A price as printed: "1,234.50", "1.234,50", "12,50" (Europe) or "45".
+    static func price(_ raw: String) -> Double? {
+        var t = raw
+        let lastDot = t.lastIndex(of: "."), lastComma = t.lastIndex(of: ",")
+        if let d = lastDot, let c = lastComma {
+            if d > c { t = t.replacingOccurrences(of: ",", with: "") }
+            else { t = t.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".") }
+        } else if let c = lastComma {
+            let after = t.distance(from: c, to: t.endIndex) - 1
+            t = after == 3 ? t.replacingOccurrences(of: ",", with: "") : t.replacingOccurrences(of: ",", with: ".")
+        } else if let d = lastDot {
+            let after = t.distance(from: d, to: t.endIndex) - 1
+            if after == 3 && t.filter({ $0 == "." }).count >= 1 && t.count > 4 { t = t.replacingOccurrences(of: ".", with: "") }
+        }
+        guard let v = Double(t), v > 0, v < 100_000 else { return nil }
+        return v
+    }
+
+    /// Prices in a piece of text, ignoring long reference numbers, phone numbers, times and dates.
+    static func prices(_ text: String) -> [Double] {
+        let s = SMSParser.normalize(text)
         let ns = s as NSString
-        return numberRE.matches(in: s, range: NSRange(location: 0, length: ns.length)).compactMap { m in
+        return priceRE.matches(in: s, range: NSRange(location: 0, length: ns.length)).compactMap { m in
             let raw = ns.substring(with: m.range)
-            guard let v = Double(raw.replacingOccurrences(of: ",", with: "")), v > 0, v < 100_000 else { return nil }
-            // whole numbers of 5+ digits are phone, invoice or card numbers, not prices
-            if !raw.contains("."), raw.count >= 5 { return nil }
-            return v
+            let before = m.range.location > 0 ? ns.substring(with: NSRange(location: m.range.location - 1, length: 1)) : ""
+            let afterIdx = m.range.location + m.range.length
+            let after = afterIdx < ns.length ? ns.substring(with: NSRange(location: afterIdx, length: 1)) : ""
+            if before == ":" || after == ":" || after == "/" || before == "/" { return nil }      // 10:30, 12/12
+            if after == "%" { return nil }
+            let hasDecimals = raw.range(of: #"[.,][0-9]{2}$"#, options: .regularExpression) != nil
+            if !hasDecimals && raw.count >= 5 { return nil }                                       // phone, receipt or card numbers
+            return price(raw)
         }
     }
 
-    static func parse(_ lines: [String]) -> Result {
-        let clean = lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        // 1) the line that says total (the strongest wording wins, the last one on the receipt among equals)
-        let words: [(String, Int)] = [("grand total", 5), ("total due", 5), ("amount due", 5), ("net total", 4), ("الإجمالي", 4), ("الاجمالي", 4),
-                                      ("المجموع", 3), ("net amount", 3), ("total", 2), ("المبلغ", 1), ("amount", 1)]
-        var best: (score: Int, index: Int, value: Double)? = nil
-        for (i, line) in clean.enumerated() {
-            let low = line.lowercased()
-            if low.contains("sub") || low.contains("vat") || low.contains("tax") || low.contains("change") || low.contains("الباقي") { continue }
-            guard let w = words.first(where: { low.contains($0.0) }) else { continue }
-            var nums = numbers(line)
-            if nums.isEmpty, i + 1 < clean.count { nums = numbers(clean[i + 1]) }   // the amount is often on the next line
-            guard let v = nums.max() else { continue }
-            if best == nil || w.1 > best!.score || (w.1 == best!.score && i > best!.index) { best = (w.1, i, v) }
+    static func parse(rows: [[OCRCell]]) -> Result {
+        let lines = rows.map { $0.map(\.text).joined(separator: "  ") }
+        func low(_ i: Int) -> String { SMSParser.normalize(lines[i]).lowercased() }
+        let strong = ["grand total", "total due", "amount due", "balance due", "total to pay", "total a payer", "total à payer", "zu zahlen",
+                      "gesamtbetrag", "importe total", "total amount", "net to pay", "net amount", "الإجمالي", "الاجمالي", "المبلغ المستحق", "المجموع الكلي"]
+        let medium = ["total", "totale", "gesamt", "summe", "totaal", "toplam", "suma", "importe", "montant", "betrag", "المجموع"]
+        let weak = ["card", "visa", "mastercard", "master card", "amex", "paid", "payment", "apple pay", "debit", "credit", "مدفوع"]
+        let skip = ["sub", "vat", "tax", "tva", "mwst", "iva", "ust", "discount", "tip", "change", "tendered", "cash back", "rounding", "items",
+                    "qty", "quantity", "saving", "points", "balance", "الضريبة", "الخصم", "الباقي", "خصم", "ضريبة"]
+        var scored: [(score: Int, row: Int, value: Double)] = []
+        for i in lines.indices {
+            let l = low(i)
+            if skip.contains(where: { l.contains($0) }) { continue }
+            let score = strong.contains(where: { l.contains($0) }) ? 5 : medium.contains(where: { l.contains($0) }) ? 3 : weak.contains(where: { l.contains($0) }) ? 1 : 0
+            guard score > 0 else { continue }
+            // the amount is the right-most price on that line, or on the line just below it
+            var value = prices(lines[i]).last
+            if value == nil, i + 1 < lines.count { value = prices(lines[i + 1]).last }
+            if let v = value { scored.append((score, i, v)) }
         }
-        var amount = best?.value
-        // 2) otherwise the largest price-looking number (with decimals)
+        var amount: Double? = nil
+        if let best = scored.max(by: { a, b in a.score != b.score ? a.score < b.score : a.row < b.row }) {
+            amount = best.value
+            // the card payment usually repeats the real total: trust a value that appears twice
+            let twice = scored.filter { $0.score >= 1 }.map(\.value)
+            if let repeated = Dictionary(grouping: twice, by: { $0 }).filter({ $0.value.count >= 2 }).keys.max(), best.score < 5 { amount = repeated }
+        }
+        let all = lines.flatMap { prices($0) }
         if amount == nil {
-            amount = clean.flatMap { line in numbers(line).filter { $0 != $0.rounded() || line.contains(".") } }.max()
+            amount = all.filter { $0 != $0.rounded() }.max() ?? all.max()
         }
-        // shop: one of the first lines with real letters
-        let skip = ["receipt", "invoice", "فاتورة", "ايصال", "إيصال", "welcome", "tel", "phone", "cr no", "vat"]
-        let merchant = clean.prefix(6).first { line in
-            let letters = line.filter(\.isLetter).count
-            return letters >= 3 && letters * 2 >= line.count && !skip.contains { line.lowercased().contains($0) }
-        } ?? ""
-        // date: dd/mm/yyyy, the way receipts in Qatar print it
-        var date: Date? = nil
-        for line in clean {
-            let s = SMSParser.normalize(line)
-            let ns = s as NSString
-            guard let m = dateRE.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) else { continue }
-            guard let d = Int(ns.substring(with: m.range(at: 1))), let mo = Int(ns.substring(with: m.range(at: 2))),
-                  var y = Int(ns.substring(with: m.range(at: 3))), (1...31).contains(d), (1...12).contains(mo) else { continue }
-            if y < 100 { y += 2000 }
-            if let found = Calendar.current.date(from: DateComponents(year: y, month: mo, day: d, hour: 12)), found <= Date() {
-                date = found
+        // other amounts worth offering: totals first, then the largest prices
+        var candidates: [Double] = []
+        for v in scored.sorted(by: { $0.score > $1.score }).map(\.value) + all.sorted(by: >) where !candidates.contains(v) && v != amount {
+            candidates.append(v)
+            if candidates.count == 4 { break }
+        }
+        // shop: the biggest text near the top that has real letters
+        let skipName = ["receipt", "invoice", "فاتورة", "ايصال", "إيصال", "welcome", "tel", "phone", "cr no", "vat", "tax", "www", "http", "date", "time"]
+        let top = rows.prefix(8).filter { row in
+            let t = row.map(\.text).joined(separator: " ")
+            let letters = t.filter(\.isLetter).count
+            return letters >= 3 && letters * 2 >= t.count && !skipName.contains { t.lowercased().contains($0) }
+        }
+        let merchantRow = top.max { a, b in (a.map(\.box.height).max() ?? 0) < (b.map(\.box.height).max() ?? 0) } ?? top.first
+        let merchant = merchantRow.map { $0.map(\.text).joined(separator: " ") } ?? ""
+        // date (and time) in any common format
+        var date: Date? = nil, hasTime = false
+        for l in lines {
+            if let (d, t) = SMSParser.findDate(SMSParser.normalize(l)), d <= Date().addingTimeInterval(86400),
+               d > Date().addingTimeInterval(-400 * 86400) {
+                date = d; hasTime = t
                 break
             }
         }
         // currency printed on the receipt (abroad): €, £, CHF, SEK…
-        let all = clean.joined(separator: " ")
+        let joined = lines.joined(separator: " ")
         let marks: [(String, String)] = [("€", "EUR"), ("EUR", "EUR"), ("£", "GBP"), ("GBP", "GBP"), ("CHF", "CHF"), ("₺", "TRY"), ("TRY", "TRY"),
                                          ("SEK", "SEK"), ("NOK", "NOK"), ("DKK", "DKK"), ("zł", "PLN"), ("PLN", "PLN"), ("Kč", "CZK"), ("CZK", "CZK"),
                                          ("HUF", "HUF"), ("USD", "USD"), ("$", "USD"), ("AED", "AED"), ("SAR", "SAR"), ("QAR", "QAR"), ("ر.ق", "QAR")]
-        let currency = marks.first { all.contains($0.0) }?.1
-        return Result(amount: amount, merchant: String(merchant.prefix(40)), date: date, currency: currency)
+        let currency = marks.first { joined.contains($0.0) }?.1
+        return Result(amount: amount, merchant: String(merchant.prefix(40)), date: date, hasTime: hasTime, currency: currency, candidates: candidates)
     }
 }
 

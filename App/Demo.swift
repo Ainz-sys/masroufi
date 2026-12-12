@@ -34,8 +34,103 @@ enum Demo {
     static var pasteText: String? {
         switch screen {
         case "ob1": return sms
-        case "add-paste": return "Purchase of QAR 64.00 at SNOONU DOHA using card ***5 on 17/11/2026 13:20\n\nتم خصم مبلغ 92.25 ر.ق من بطاقتك المنتهية بـ 1234 لدى لولو هايبرماركت بتاريخ 17/11/2026"
+        case "add-paste": return "Purchase of QAR 64.00 at SNOONU DOHA using card ***5 on 17/11/2026 13:20\n\nCBQ: Purchase of QAR 45.50 with Card ending 1234 at TALABAT on 05-Dec-2026 21:14\n\nتم خصم مبلغ 92.25 ر.ق من بطاقتك المنتهية بـ 1234 لدى لولو هايبرماركت بتاريخ 9 ديسمبر 2026 الساعة 7:40 م\n\nDebit card ***5 used for QAR 12.00 at KARAK HOUSE"
         default: return nil
+        }
+    }
+
+    // MARK: Import samples (the screenshots run the real importer on them)
+
+    /// A two-page bank statement PDF drawn like QNB's: header row, a description over two lines, a running balance.
+    static func statementPDF() -> Data {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        func d(_ back: Int) -> String {
+            let f = DateFormatter(); f.locale = Locale(identifier: "en_GB"); f.dateFormat = "dd/MM/yyyy"
+            return f.string(from: cal.date(byAdding: .day, value: -back, to: today) ?? today)
+        }
+        // (days ago, description, debit, credit) — oldest first; the WOQOD line is already in the app (today's SMS)
+        let rows: [(Int, [String], Double?, Double?)] = [
+            (40, ["SALARY CREDIT - OCT"], nil, 22500), (38, ["POS PURCHASE CARREFOUR CITY CENTER", "DOHA QA XXXX1234"], 312.75, nil),
+            (36, ["APPLE.COM/BILL CORK IE"], 3.99, nil), (35, ["ATM WITHDRAWAL QNB WEST BAY"], 500, nil),
+            (33, ["POS PURCHASE NOVO CINEMAS DOHA XXXX1234"], 135, nil), (31, ["REFUND AMAZON.AE"], nil, 89),
+            (30, ["ZARA MADRID ES EUR 79.95"], 341.18, nil), (28, ["OOREDOO BILL PAYMENT"], 349, nil),
+            (26, ["TALABAT DOHA XXXX1234"], 58.5, nil), (25, ["IKEA DOHA FESTIVAL CITY"], 1240, nil),
+            (0, ["WOQOD AL DAYEEN PS"], 180, nil),
+        ]
+        var balance = 9_480.25
+        var lines: [(String, String, String, String, String, String)] = []
+        for r in rows {
+            balance += (r.3 ?? 0) - (r.2 ?? 0)
+            let money: (Double?) -> String = { v in v.map { String(format: "%.2f", $0).replacingOccurrences(of: #"(\d)(?=(\d{3})+\.)"#, with: "$1,", options: .regularExpression) } ?? "" }
+            lines.append((d(r.0), d(max(0, r.0 - 1)), r.1.joined(separator: "\n"), money(r.2), money(r.3), money(balance)))
+        }
+        let page = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let renderer = UIGraphicsPDFRenderer(bounds: page)
+        return renderer.pdfData { ctx in
+            let font = UIFont.systemFont(ofSize: 8.5), bold = UIFont.boldSystemFont(ofSize: 8.5)
+            let xs: [CGFloat] = [30, 92, 154, 360, 430, 500]
+            func draw(_ t: String, _ x: CGFloat, _ y: CGFloat, _ f: UIFont, right: Bool = false, width: CGFloat = 60) {
+                let a: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: UIColor.black]
+                let size = (t as NSString).size(withAttributes: a)
+                (t as NSString).draw(at: CGPoint(x: right ? x + width - size.width : x, y: y), withAttributes: a)
+            }
+            func header(_ y: CGFloat) {
+                for (i, h) in ["Date", "Value Date", "Description", "Debit", "Credit", "Balance"].enumerated() { draw(h, xs[i], y, bold, right: i >= 3) }
+            }
+            var y: CGFloat = 0
+            for (i, l) in lines.enumerated() {
+                if i == 0 || i == 7 {
+                    ctx.beginPage()
+                    draw("QNB - Qatar National Bank", 30, 30, UIFont.boldSystemFont(ofSize: 14))
+                    draw("Statement of Account  ·  Current Account 0012-345678-001", 30, 52, font, width: 400)
+                    draw("Opening balance  9,480.25", 30, 66, font, width: 300)
+                    header(100)
+                    y = 118
+                }
+                let desc = l.2.split(separator: "\n").map(String.init)
+                draw(l.0, xs[0], y, font); draw(l.1, xs[1], y, font)
+                for (k, part) in desc.enumerated() { draw(part, xs[2], y + CGFloat(k) * 11, font, width: 200) }
+                draw(l.3, xs[3], y, font, right: true); draw(l.4, xs[4], y, font, right: true); draw(l.5, xs[5], y, font, right: true)
+                y += CGFloat(max(1, desc.count)) * 11 + 9
+                if i == 6 || i == lines.count - 1 { draw("Page \(i == 6 ? 1 : 2) of 2", 280, 800, font) }
+            }
+        }
+    }
+
+    /// A Masroufi export: some rows already in the app, two that aren't.
+    static func ownCSV(_ d: AppData) -> String {
+        var copy = d
+        copy.transactions = Array(d.transactions.sorted { $0.date > $1.date }.prefix(6))
+        var text = Ledger.csv(copy)
+        text += "2026-10-02,18:05,مطعم البيت الشامي,مطاعم,86.00,86.0,QAR,debit,yes,4458,,QNB,sms,,BAIT AL SHAMI,\r\n"
+        text += "2026-10-03,,محل الورد,هدايا,150.00,150.0,QAR,debit,yes,,,,manual,عيد ميلاد,,\r\n"
+        return text
+    }
+
+    /// A shop receipt in euros, drawn and then read with the real text reader.
+    static func receiptImage() -> UIImage {
+        let size = CGSize(width: 600, height: 900)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            UIColor.white.setFill(); UIRectFill(CGRect(origin: .zero, size: size))
+            func line(_ l: String, _ r: String, _ y: CGFloat, _ f: UIFont) {
+                let a: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: UIColor.black]
+                (l as NSString).draw(at: CGPoint(x: 50, y: y), withAttributes: a)
+                let w = (r as NSString).size(withAttributes: a).width
+                (r as NSString).draw(at: CGPoint(x: 550 - w, y: y), withAttributes: a)
+            }
+            let big = UIFont.boldSystemFont(ofSize: 40), f = UIFont.monospacedSystemFont(ofSize: 24, weight: .regular), fb = UIFont.monospacedSystemFont(ofSize: 26, weight: .bold)
+            line("CAFE DE ORIENTE", "", 50, big)
+            line("Plaza de Oriente 2, Madrid", "", 110, f)
+            line("Fecha 09/12/2026 13:42", "", 150, f)
+            line("2x Cafe con leche", "5,40", 230, f)
+            line("1x Tortilla", "7,80", 270, f)
+            line("1x Agua mineral", "2,10", 310, f)
+            line("Subtotal", "15,30", 380, f)
+            line("IVA 10%", "1,53", 420, f)
+            line("TOTAL", "16,83 €", 480, fb)
+            line("VISA ****1234", "16,83", 540, f)
+            line("Tel 914 55 12 34", "", 620, f)
         }
     }
 
@@ -209,6 +304,8 @@ enum Demo {
         case "assistant": nav.sheet = .assistant
         case "story", "story2", "story3": nav.showReview = true
         case "add-eur": nav.sheet = .add(paste: false)
+        case "import", "import-pdf", "import-csv": nav.path = [.settings]; nav.sheet = .importFile
+        case "receipt-test": nav.sheet = .add(paste: false)
         case "settings-cur": nav.path = [.settings]
         case "add", "add-receipt": nav.sheet = .add(paste: false)
         case "add-paste": nav.sheet = .add(paste: true)

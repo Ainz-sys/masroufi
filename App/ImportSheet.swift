@@ -1,0 +1,308 @@
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+import WidgetKit
+
+/// Import a Masroufi CSV or a bank statement (PDF, Excel, CSV): preview, skip what's already there, then add.
+struct ImportSheet: View {
+    @EnvironmentObject var store: Store
+    @EnvironmentObject var nav: Nav
+    @Environment(\.palette) private var p
+    @Environment(\.dismiss) private var dismiss
+
+    enum Stage { case start, reading, password, preview, failed }
+    @State private var stage: Stage = .start
+    @State private var picking = false
+    @State private var fileData: Data? = nil
+    @State private var fileName = ""
+    @State private var password = ""
+    @State private var wrongPassword = false
+    @State private var result: ImportResult? = nil
+    @State private var failure = ""
+
+    static var types: [UTType] {
+        var t: [UTType] = [.pdf, .commaSeparatedText, .tabSeparatedText, .plainText, .spreadsheet]
+        if let x = UTType(filenameExtension: "xlsx") { t.append(x) }
+        return t
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                NavBar(title: store.t("importT")) {
+                    TextAction(title: store.t("cancel"), color: p.label2, weight: .medium) { dismiss() }
+                } trailing: { Color.clear.frame(width: 44, height: 44) }
+                switch stage {
+                case .start: start
+                case .reading: reading
+                case .password: passwordView
+                case .preview: if let r = result { preview(r) }
+                case .failed: failed
+                }
+            }
+            .background(p.bg.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
+            .fileImporter(isPresented: $picking, allowedContentTypes: Self.types, allowsMultipleSelection: false) { res in
+                guard case .success(let urls) = res, let url = urls.first else { return }
+                load(url)
+            }
+            .onAppear {
+                if let url = nav.importURL { nav.importURL = nil; load(url) }
+                if Demo.screen == "import-pdf" { fileName = "QNB_Statement_Dec2026.pdf"; fileData = Demo.statementPDF(); parse() }
+                if Demo.screen == "import-csv" { fileName = "masroufi.csv"; fileData = Demo.ownCSV(store.data).data(using: .utf8); parse() }
+            }
+        }
+    }
+
+    // MARK: stages
+
+    var start: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                Icon3D(name: "bank", size: 84, shadow: true).padding(.top, 24)
+                Text(store.t("importHead")).font(.alx(20, .bold)).foregroundStyle(p.label).multilineTextAlignment(.center)
+                VStack(alignment: .leading, spacing: 12) {
+                    bullet("doc.richtext", store.t("importStmt"))
+                    bullet("tablecells", store.t("importCSV"))
+                    bullet("checkmark.shield", store.t("importSafe"))
+                    bullet("lock", store.t("importPrivate"))
+                }
+                .padding(16)
+                .background(p.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.horizontal, 18)
+                Text(store.t("importHow")).font(.alx(13)).foregroundStyle(p.label3).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 28)
+                PrimaryButton(title: store.t("chooseFile"), systemImage: "folder") { picking = true }
+                    .padding(.horizontal, 18).padding(.top, 8)
+            }
+            .padding(.bottom, 30)
+        }
+    }
+
+    func bullet(_ icon: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(Tok.tintInk).frame(width: 24)
+            Text(text).font(.alx(14.5)).foregroundStyle(p.label).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    var reading: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            ProgressView().controlSize(.large).tint(Tok.tintInk)
+            Text(store.t("importReading", ["f": fileName])).font(.alx(15)).foregroundStyle(p.label2).multilineTextAlignment(.center).padding(.horizontal, 30)
+            Spacer()
+        }
+    }
+
+    var passwordView: some View {
+        VStack(spacing: 14) {
+            Icon3D(name: "lock", size: 70, shadow: true).padding(.top, 30)
+            Text(store.t("pdfLocked")).font(.alx(17, .semibold)).foregroundStyle(p.label)
+            Text(store.t("pdfLockedP")).font(.alx(14)).foregroundStyle(p.label2).multilineTextAlignment(.center).padding(.horizontal, 30)
+            SecureField("", text: $password, prompt: Text(store.t("password")).foregroundColor(p.label3))
+                .font(.alx(17)).foregroundStyle(p.label).textContentType(.password).submitLabel(.go).onSubmit(parse)
+                .padding(.horizontal, 16).frame(height: 52)
+                .background(p.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.horizontal, 18)
+            if wrongPassword { Text(store.t("wrongPassword")).font(.alx(13.5)).foregroundStyle(Tok.danger) }
+            PrimaryButton(title: store.t("open"), enabled: !password.isEmpty) { parse() }.padding(.horizontal, 18)
+            Spacer()
+        }
+    }
+
+    var failed: some View {
+        VStack(spacing: 14) {
+            Icon3D(name: "other", size: 70, shadow: true).padding(.top, 30)
+            Text(store.t("importFailT")).font(.alx(17, .semibold)).foregroundStyle(p.label)
+            Text(failure).font(.alx(14)).foregroundStyle(p.label2).multilineTextAlignment(.center).padding(.horizontal, 30)
+                .fixedSize(horizontal: false, vertical: true)
+            PrimaryButton(title: store.t("chooseFile"), systemImage: "folder") { picking = true }.padding(.horizontal, 18)
+            Spacer()
+        }
+    }
+
+    func preview(_ r: ImportResult) -> some View {
+        let lang = store.lang
+        let newRows = r.newRows
+        let spend = newRows.filter { $0.kind == .debit }.reduce(0) { $0 + $1.amountHome }
+        let dates = r.rows.map(\.date)
+        return VStack(spacing: 0) {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            Icon3D(name: r.kind == .ownExport ? "export" : "bank", size: 40, shadow: true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(r.kind == .ownExport ? store.t("ownFile") : (r.bank.isEmpty ? store.t("stmtFile") : store.t("stmtOf", ["b": r.bank])))
+                                    .font(.alx(17, .bold)).foregroundStyle(p.label)
+                                if let a = dates.min(), let b = dates.max() {
+                                    Text(Fmt.short(a, lang) + " – " + Fmt.short(b, lang) + " " + String(Calendar.current.component(.year, from: b)))
+                                        .font(.alx(13)).foregroundStyle(p.label2)
+                                }
+                            }
+                        }
+                        HStack(spacing: 8) {
+                            pill(store.t("newN", ["n": "\(newRows.count)"]), Tok.positive)
+                            if r.duplicates > 0 { pill(store.t("dupN", ["n": "\(r.duplicates)"]), p.label2) }
+                        }
+                        if spend > 0 {
+                            Text(store.t("newSpend", ["a": Fmt.m(spend)])).font(.alx(13.5)).foregroundStyle(p.label2)
+                        }
+                        if r.checkable > 0 {
+                            let all = r.checked == r.checkable
+                            Label(all ? store.t("balanceAll", ["n": "\(r.checked)"]) : store.t("balanceSome", ["n": "\(r.checkable - r.checked)"]),
+                                  systemImage: all ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                                .font(.alx(13.5, .semibold)).foregroundStyle(all ? Tok.positive : Tok.warning)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if r.scanned {
+                            Label(store.t("scannedWarn"), systemImage: "camera.viewfinder").font(.alx(13)).foregroundStyle(Tok.warning)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Text(store.t("tapToSkip")).font(.alx(12.5)).foregroundStyle(p.label3)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                    .background(p.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 12)
+
+                    ForEach(r.rows) { row in
+                        Button { toggle(row.id) } label: { rowView(row) }
+                            .buttonStyle(PressStyle())
+                            .disabled(row.duplicate)
+                        RowDivider().padding(.horizontal, 18)
+                    }
+                }
+                .padding(.bottom, 20)
+            }
+            BottomBar {
+                PrimaryButton(title: newRows.isEmpty ? store.t("nothingNew") : store.t("addN2", ["n": "\(newRows.count)"]), enabled: !newRows.isEmpty) {
+                    let n = store.importRows(r)
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    nav.show(store.t("imported", ["n": "\(n)"]))
+                    dismiss()
+                }
+            }
+        }
+    }
+
+    func pill(_ t: String, _ c: Color) -> some View {
+        Text(t).font(.alx(13, .semibold)).foregroundStyle(c)
+            .padding(.horizontal, 12).frame(height: 28)
+            .background(Capsule().fill(c.opacity(0.15)))
+    }
+
+    func rowView(_ row: ImportRow) -> some View {
+        let lang = store.lang
+        let on = row.include && !row.duplicate
+        let name = row.title ?? (row.merchant.isEmpty ? row.raw : row.merchant)
+        return HStack(spacing: 12) {
+            Image(systemName: row.duplicate ? "equal.circle" : (on ? "checkmark.circle.fill" : "circle"))
+                .font(.system(size: 22)).foregroundStyle(row.duplicate ? p.label3 : (on ? Tok.tint : p.label3))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.alx(15.5, .semibold)).foregroundStyle(on ? p.label : p.label3).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(Fmt.day(row.date, lang) + (row.hasTime ? " · " + Fmt.time(row.date) : "")).font(.alx(12.5)).foregroundStyle(p.label2).lineLimit(1)
+                    if row.duplicate {
+                        Text(store.t("alreadyIn")).font(.alx(11, .semibold)).foregroundStyle(p.label2)
+                            .padding(.horizontal, 7).frame(height: 20).background(Capsule().fill(p.surface2)).fixedSize()
+                    } else if row.balanceOK == false {
+                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(Tok.warning)
+                    }
+                }
+            }
+            Spacer(minLength: 6)
+            VStack(alignment: .trailing, spacing: 0) {
+                Text("\u{200E}" + (row.kind == .credit ? "+" : "") + Fmt.m(row.amountHome)).font(.alx(16, .semibold)).monospacedDigit()
+                    .foregroundStyle(!on ? p.label3 : (row.kind == .credit ? Tok.positive : p.label))
+                if row.currency != "QAR" {
+                    Text(Currency.format(row.amount, row.currency)).font(.alx(11.5)).foregroundStyle(Tok.gold)
+                }
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 10)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: actions
+
+    func toggle(_ id: String) {
+        guard var r = result, let i = r.rows.firstIndex(where: { $0.id == id }), !r.rows[i].duplicate else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+        r.rows[i].include.toggle()
+        result = r
+    }
+
+    func load(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        fileName = url.lastPathComponent
+        guard let data = try? Data(contentsOf: url) else {
+            failure = store.t("importCantOpen"); stage = .failed; return
+        }
+        fileData = data
+        password = ""
+        wrongPassword = false
+        parse()
+    }
+
+    func parse() {
+        guard let data = fileData else { return }
+        let triedPassword = stage == .password
+        stage = .reading
+        let snapshot = store.data
+        let name = fileName
+        let pw = password.isEmpty ? nil : password
+        Task {
+            do {
+                let r = try await Importer.read(data, name: name, password: pw, existing: snapshot)
+                result = r
+                stage = .preview
+            } catch ImportFailure.locked {
+                wrongPassword = triedPassword
+                stage = .password
+            } catch ImportFailure.noTable {
+                failure = store.t("importNoTable"); stage = .failed
+            } catch {
+                failure = store.t("importCantOpen"); stage = .failed
+            }
+        }
+    }
+}
+
+extension Store {
+    /// Adds the chosen lines. Existing transactions are never changed or removed.
+    func importRows(_ result: ImportResult) -> Int {
+        var n = 0
+        update { d in
+            for row in result.rows where row.include && !row.duplicate {
+                var cat = row.categoryID
+                if cat == nil, let name = row.categoryName, !name.isEmpty {
+                    if let c = d.categories.first(where: { $0.nameAR == name || $0.nameEN == name }) { cat = c.id } else {
+                        let c = Category(id: "c" + String(UUID().uuidString.prefix(8)), nameAR: name, nameEN: name,
+                                         symbol: Category.suggestIcon(for: name) ?? "other", color: "#A19DA8")
+                        d.categories.append(c)
+                        cat = c.id
+                    }
+                }
+                let key = SMSParser.merchantKey(row.merchant)
+                var category = cat ?? (row.kind == .credit ? "income" : (d.merchantMap[key] ?? SMSParser.categorize(merchant: row.merchant, context: row.raw)))
+                if !d.categories.contains(where: { $0.id == category }) { category = "other" }
+                let date = row.hasTime ? row.date : (Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: row.date) ?? row.date)
+                var tx = Transaction(date: date, noTime: !row.hasTime, amount: row.amount, currency: row.currency, amountHome: row.amountHome,
+                                     kind: row.kind, merchant: row.merchant, merchantKey: key, categoryID: category, card: row.card,
+                                     account: row.account, balance: row.balance, bank: row.bank, raw: row.raw, source: row.source,
+                                     excluded: row.excluded, note: row.note, title: row.title)
+                if let id = row.keepID, !d.transactions.contains(where: { $0.id == id }) { tx.id = id }
+                d.transactions.append(tx)
+                n += 1
+                if tx.kind == .credit && result.kind == .statement {
+                    Ledger.linkRefund(&d, credit: d.transactions.count - 1, keyword: SMSParser.isRefundText(row.raw))
+                }
+            }
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        return n
+    }
+}

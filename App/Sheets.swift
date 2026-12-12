@@ -253,7 +253,9 @@ struct DetailScreen: View {
                 }
 
                 if !tx.raw.isEmpty {
-                    SectionHeader(title: store.t("bankMsg")) { Text(store.t("autoRead")).font(.alx(13)).foregroundStyle(p.label2) }
+                    SectionHeader(title: store.t(tx.source == .statement ? "stmtLine" : "bankMsg")) {
+                        Text(store.t(tx.source == .statement ? "statementSrc" : "autoRead")).font(.alx(13)).foregroundStyle(p.label2)
+                    }
                     BankBubble(raw: tx.raw)
                 }
 
@@ -345,6 +347,7 @@ struct DetailScreen: View {
         case .applePay: src = store.t("applePay") + (tx.raw.isEmpty ? "" : " + " + store.t("sms"))
         case .receipt: src = store.t("receipt")
         case .manual: src = store.t("manual")
+        case .statement: src = store.t("statementSrc")
         }
         rows.append([store.t("source"), src])
         return rows
@@ -435,6 +438,7 @@ struct AddSheet: View {
     @State private var undatedDay = Date()
     @State private var source: TxSource = .manual
     @State private var receiptNote: String? = nil
+    @State private var receiptAmounts: [Double] = []
     @State private var currency = ""
     @State private var scanning = false
     @State private var reading = false
@@ -498,6 +502,7 @@ struct AddSheet: View {
                     nav.pendingAmount = nil
                 }
                 if Demo.screen == "add" { amountText = "64"; merchant = "سنونو"; categoryID = "food"; autoCategory = false }
+                if Demo.screen == "receipt-test" { readReceipt(Demo.receiptImage()) }
             }
             .fullScreenCover(isPresented: $scanning) {
                 DocumentScanner { image in
@@ -547,6 +552,19 @@ struct AddSheet: View {
                 }
                 if let note = receiptNote {
                     Text(note).font(.alx(12.5)).foregroundStyle(amount == nil ? Tok.warning : Tok.positive)
+                }
+                if source == .receipt && !receiptAmounts.isEmpty {   // the other amounts on the receipt, one tap away
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            Text(store.t("otherAmounts")).font(.alx(12.5)).foregroundStyle(p.label2)
+                            ForEach(receiptAmounts, id: \.self) { v in
+                                Chip(title: "\u{200E}" + Fmt.m(v), selected: amount == v) {
+                                    amountText = v == v.rounded() ? String(Int(v)) : String(format: "%.2f", v)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 18)
+                    }
                 }
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -690,7 +708,10 @@ struct AddSheet: View {
                 let guess = store.data.merchantMap[SMSParser.merchantKey(r.merchant)] ?? SMSParser.categorize(merchant: r.merchant)
                 if guess != "other" { categoryID = guess }
             }
-            if let d = r.date { date = d }
+            receiptAmounts = r.candidates
+            if let d = r.date {
+                date = r.hasTime ? d : (Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: d) ?? d)
+            }
             if let c = r.currency { currency = c }
             source = .receipt
             receiptNote = store.t(r.amount == nil ? "receiptFail" : "receiptRead")
@@ -722,6 +743,22 @@ struct AddSheet: View {
                 }
             }
             PastePreview(text: pasted, undated: undatedDay)
+            Button { nav.sheet = .importFile } label: {   // a whole statement instead of single messages
+                HStack(spacing: 10) {
+                    Image(systemName: "building.columns").font(.system(size: 16, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(store.t("importStmtLink")).font(.alx(15, .semibold))
+                        Text(store.t("importStmtLinkP")).font(.alx(12.5)).foregroundStyle(p.label2)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundStyle(p.label3)
+                }
+                .foregroundStyle(p.label)
+                .padding(14)
+                .background(p.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(.horizontal, 18).padding(.top, 18)
+            }
+            .buttonStyle(PressStyle())
         }
         .padding(.bottom, 24)
     }
@@ -756,7 +793,21 @@ struct PastePreview: View {
                 SurfaceGroup {
                     ForEach(Array(found.enumerated()), id: \.offset) { item in
                         if item.offset > 0 { RowDivider() }
-                        TxRow(tx: Ledger.transaction(from: item.element.0, raw: item.element.1, data: store.data, now: Date(), live: false, undated: undated))
+                        let tx = Ledger.transaction(from: item.element.0, raw: item.element.1, data: store.data, now: Date(), live: false, undated: undated)
+                        VStack(alignment: .leading, spacing: 0) {
+                            // the date read from the message (or the day chosen above when it has none)
+                            HStack(spacing: 6) {
+                                Image(systemName: item.element.0.date == nil ? "calendar.badge.exclamationmark" : "calendar")
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text(item.element.0.date == nil
+                                     ? store.t("noDateInSMS", ["d": dayLabel(tx.date, store)])
+                                     : Fmt.day(tx.date, store.lang) + (tx.noTime ? "" : " · " + Fmt.time(tx.date)))
+                                    .font(.alx(13, .medium))
+                            }
+                            .foregroundStyle(item.element.0.date == nil ? Tok.warning : Tok.positive)
+                            .padding(.horizontal, 16).padding(.top, 10)
+                            TxRow(tx: tx)
+                        }
                     }
                 }
             }

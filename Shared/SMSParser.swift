@@ -120,7 +120,14 @@ enum SMSParser {
     ]
     static let trailRE = rx(#"(?:\s+(?:doha|qatar|qat|qa|w\.?l\.?l\.?|l\.?l\.?c\.?|co\.?|est\.?|ltd\.?|wll))+\s*$"#)
     static let dateRE = rx(#"(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})(?:[\s,T]+(?:at\s+)?(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm|ص|م)?)?"#)
-    static let isoDateRE = rx(#"(\d{4})-(\d{2})-(\d{2})(?:[\sT]+(\d{1,2}):(\d{2}))?"#)
+    static let isoDateRE = rx(#"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[\sT,]+(?:at\s+)?(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm|ص|م)?)?"#)
+    /// "12-Dec-2026", "12 Dec 26", "12DEC2026", "12 ديسمبر 2026" (+ optional time)
+    static let monthNameRE = rx(#"\b(\d{1,2})[\s\-/.]?(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|يناير|فبراير|مارس|ابريل|أبريل|إبريل|مايو|يونيو|يوليو|اغسطس|أغسطس|سبتمبر|اكتوبر|أكتوبر|نوفمبر|ديسمبر)(?![a-z؀-ۿ])\.?[\s\-/.,]*(\d{4}|\d{2}(?!\d|:))?(?:[\s,T]*(?:at\s+|الساعة\s+)?(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm|ص|م)?)?"#)
+    /// "Dec 12, 2026 10:30"
+    static let monthFirstRE = rx(#"\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![a-z])\.?\s+(\d{1,2}),?\s+(\d{4})(?:[\s,T]+(?:at\s+)?(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?)?"#)
+    static let monthNumbers: [String: Int] = ["jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
+        "يناير": 1, "فبراير": 2, "مارس": 3, "ابريل": 4, "أبريل": 4, "إبريل": 4, "مايو": 5, "يونيو": 6, "يوليو": 7, "اغسطس": 8, "أغسطس": 8,
+        "سبتمبر": 9, "اكتوبر": 10, "أكتوبر": 10, "نوفمبر": 11, "ديسمبر": 12]
     static let splitRE = rx(#"\b(?:Debit|Credit|Purchase|Dear\s+Customer|Your\s+(?:card|account)|تم\s|عزيزي|عميلنا)\b"#)
     static let blankLineRE = rx(#"\n\s*\n"#)
     static let spacesRE = rx(#"\s+"#)
@@ -195,9 +202,39 @@ enum SMSParser {
         return first
     }
 
+    /// The date written in a message, and whether it has a time. Day-first like banks in Qatar ("12/12/2026"),
+    /// year-first ("2026-12-12"), or with the month's name ("12-Dec-26", "12 ديسمبر 2026", "Dec 12, 2026").
     static func findDate(_ s: String) -> (Date, Bool)? {
         var y = 0, mo = 0, d = 0, h = 0, mi = 0, hasTime = false
-        if let m = dateRE.first(s) {
+        func time(_ m: NSTextCheckingResult, _ hi: Int, _ mii: Int, _ api: Int) {
+            guard let hh = group(m, hi, in: s), let h2 = Int(hh), let m2 = Int(group(m, mii, in: s) ?? "") else { return }
+            h = h2; mi = m2; hasTime = true
+            let ap = (group(m, api, in: s) ?? "").lowercased()
+            if (ap == "pm" || ap == "م") && h < 12 { h += 12 }
+            if (ap == "am" || ap == "ص") && h == 12 { h = 0 }
+        }
+        if let m = isoDateRE.first(s), (Int(group(m, 1, in: s) ?? "") ?? 0) > 1900 {
+            y = Int(group(m, 1, in: s) ?? "") ?? 0
+            mo = Int(group(m, 2, in: s) ?? "") ?? 0
+            d = Int(group(m, 3, in: s) ?? "") ?? 0
+            time(m, 4, 5, 6)
+        } else if let m = monthNameRE.first(s), let name = group(m, 2, in: s)?.lowercased(),
+                  let n = monthNumbers[String(name.prefix(3))] ?? monthNumbers[name] {
+            d = Int(group(m, 1, in: s) ?? "") ?? 0
+            mo = n
+            if let yy = Int(group(m, 3, in: s) ?? "") { y = yy < 100 ? yy + 2000 : yy } else {
+                // no year written: this year, or last year when that day hasn't come yet
+                let now = Date(), cal = Calendar.current
+                y = cal.component(.year, from: now)
+                if let guess = cal.date(from: DateComponents(year: y, month: mo, day: d)), guess > now.addingTimeInterval(86400) { y -= 1 }
+            }
+            time(m, 4, 5, 6)
+        } else if let m = monthFirstRE.first(s), let name = group(m, 1, in: s)?.lowercased(), let n = monthNumbers[String(name.prefix(3))] {
+            mo = n
+            d = Int(group(m, 2, in: s) ?? "") ?? 0
+            y = Int(group(m, 3, in: s) ?? "") ?? 0
+            time(m, 4, 5, 6)
+        } else if let m = dateRE.first(s) {
             d = Int(group(m, 1, in: s) ?? "") ?? 0
             mo = Int(group(m, 2, in: s) ?? "") ?? 0
             y = Int(group(m, 3, in: s) ?? "") ?? 0
@@ -209,11 +246,6 @@ enum SMSParser {
                 if (ap == "pm" || ap == "م") && h < 12 { h += 12 }
                 if (ap == "am" || ap == "ص") && h == 12 { h = 0 }
             }
-        } else if let m = isoDateRE.first(s) {
-            y = Int(group(m, 1, in: s) ?? "") ?? 0
-            mo = Int(group(m, 2, in: s) ?? "") ?? 0
-            d = Int(group(m, 3, in: s) ?? "") ?? 0
-            if let hh = group(m, 4, in: s), let h2 = Int(hh), let m2 = Int(group(m, 5, in: s) ?? "") { h = h2; mi = m2; hasTime = true }
         } else { return nil }
         guard (1...12).contains(mo), (1...31).contains(d) else { return nil }
         let comps = DateComponents(year: y, month: mo, day: d, hour: h, minute: mi)
@@ -291,7 +323,7 @@ enum SMSParser {
         if let r = merchantRange { marks.append(r) }
         if let m = cardM { marks.append(m.range) }
         if let m = accountM { marks.append(m.range) }
-        if let m = dateRE.first(s) ?? isoDateRE.first(s) { marks.append(m.range) }
+        if let m = isoDateRE.first(s) ?? monthNameRE.first(s) ?? monthFirstRE.first(s) ?? dateRE.first(s) { marks.append(m.range) }
 
         return ParsedSMS(kind: kind, amount: main.val, currency: main.cur, amountHome: (amountHome * 100).rounded() / 100,
                          merchant: merchant, merchantKey: merchantKey(merchant), card: card, account: account,

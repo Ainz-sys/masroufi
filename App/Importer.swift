@@ -1,0 +1,760 @@
+import Foundation
+import UIKit
+import PDFKit
+import Compression
+
+// Importing: a CSV exported from Masroufi (any version), or a bank statement (PDF, Excel .xlsx, CSV).
+// Nothing already in the app is changed or removed; rows that are already there are skipped.
+
+// MARK: - Result
+
+struct ImportRow: Identifiable, Hashable {
+    var id: String = UUID().uuidString
+    var date: Date
+    var hasTime: Bool
+    var amountHome: Double
+    var amount: Double
+    var currency: String = "QAR"
+    var kind: TxKind
+    var merchant: String
+    var raw: String = ""                 // the statement line, kept on the transaction
+    var categoryID: String? = nil
+    var categoryName: String? = nil      // from a Masroufi export: created if missing
+    var note: String = ""
+    var title: String? = nil
+    var card: String = ""
+    var account: String = ""
+    var bank: String = ""
+    var source: TxSource = .statement
+    var excluded: Bool = false
+    var keepID: String? = nil
+    var balance: Double? = nil
+    var balanceOK: Bool? = nil           // the running balance confirms this line
+    var duplicate = false
+    var include = true
+}
+
+struct ImportResult {
+    enum Kind { case ownExport, statement }
+    var kind: Kind
+    var rows: [ImportRow]
+    var bank: String = ""
+    var checked = 0          // lines whose running balance matched
+    var checkable = 0        // lines that had a balance to check
+    var scanned = false      // read from a picture (less certain)
+
+    var newRows: [ImportRow] { rows.filter { $0.include && !$0.duplicate } }
+    var duplicates: Int { rows.filter(\.duplicate).count }
+}
+
+enum ImportFailure: Error { case locked, unreadable, noTable }
+
+/// A cell of a table with its horizontal position (column index for CSV/Excel, points for PDF).
+struct TCell {
+    var text: String
+    var minX: CGFloat
+    var maxX: CGFloat
+    var y: CGFloat = 0          // PDF: height on the page (points, from the bottom)
+    var page: Int = -1          // PDF page; -1 for CSV / Excel
+    var midX: CGFloat { (minX + maxX) / 2 }
+}
+
+// MARK: - Entry
+
+enum Importer {
+    /// Reads any supported file. `password` opens a protected PDF.
+    static func read(_ data: Data, name: String, password: String?, existing: AppData) async throws -> ImportResult {
+        let lower = name.lowercased()
+        var lines: [[TCell]] = []
+        var allText = ""
+        var scanned = false
+        if data.starts(with: [0x25, 0x50, 0x44, 0x46]) || lower.hasSuffix(".pdf") {          // %PDF
+            guard let doc = PDFDocument(data: data) else { throw ImportFailure.unreadable }
+            if doc.isLocked {
+                guard let pw = password, doc.unlock(withPassword: pw) else { throw ImportFailure.locked }
+            }
+            let r = await PDFTable.lines(doc)
+            lines = r.lines; allText = r.text; scanned = r.scanned
+        } else if data.starts(with: [0x50, 0x4B, 0x03, 0x04]) || lower.hasSuffix(".xlsx") {    // zip (Excel)
+            guard let rows = XLSX.rows(data) else { throw ImportFailure.unreadable }
+            lines = grid(rows)
+            allText = rows.prefix(30).map { $0.joined(separator: " ") }.joined(separator: "\n")
+        } else {
+            guard let text = decodeText(data) else { throw ImportFailure.unreadable }
+            let rows = CSV.parse(text)
+            if let own = OwnExport.parse(rows, data: existing) {
+                var res = ImportResult(kind: .ownExport, rows: own)
+                Dedupe.mark(&res.rows, existing: existing.transactions, own: true)
+                return res
+            }
+            lines = grid(rows)
+            allText = String(text.prefix(4000))
+        }
+        guard var res = Statement.parse(lines, text: allText, existing: existing) else { throw ImportFailure.noTable }
+        res.scanned = scanned
+        Dedupe.mark(&res.rows, existing: existing.transactions, own: false)
+        return res
+    }
+
+    static func grid(_ rows: [[String]]) -> [[TCell]] {
+        rows.map { r in r.enumerated().compactMap { i, t in
+            let s = t.trimmingCharacters(in: .whitespacesAndNewlines)
+            return s.isEmpty ? nil : TCell(text: s, minX: CGFloat(i), maxX: CGFloat(i) + 0.9)
+        } }
+    }
+
+    static func decodeText(_ data: Data) -> String? {
+        if let s = String(data: data, encoding: .utf8) { return s }
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]), let s = String(data: data, encoding: .utf16) { return s }
+        let arabic = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.windowsArabic.rawValue)))
+        if let s = String(data: data, encoding: arabic) { return s }
+        return String(data: data, encoding: .isoLatin1)
+    }
+
+    /// Latin digits, folded Arabic letters, lower case: for matching words.
+    static func fold(_ s: String) -> String {
+        Category.arabicFold(SMSParser.normalize(s).lowercased()).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+// MARK: - CSV
+
+enum CSV {
+    /// RFC 4180 with quotes; comma, semicolon or tab, whichever the first line uses.
+    static func parse(_ text: String) -> [[String]] {
+        var t = text
+        if t.hasPrefix("\u{FEFF}") { t.removeFirst() }
+        let firstLine = t.prefix { $0 != "\n" && $0 != "\r" && $0 != "\r\n" }
+        let counts: [(Character, Int)] = [(",", firstLine.filter { $0 == "," }.count), (";", firstLine.filter { $0 == ";" }.count),
+                                          ("\t", firstLine.filter { $0 == "\t" }.count)]
+        let sep = counts.max { $0.1 < $1.1 }.map { $0.1 > 0 ? $0.0 : "," } ?? ","
+        var rows: [[String]] = []
+        var row: [String] = []
+        var field = ""
+        var quoted = false
+        var i = t.startIndex
+        while i < t.endIndex {
+            let c = t[i]
+            if quoted {
+                if c == "\"" {
+                    let next = t.index(after: i)
+                    if next < t.endIndex && t[next] == "\"" { field.append("\""); i = next } else { quoted = false }
+                } else { field.append(c) }
+            } else if c == "\"" && field.isEmpty {
+                quoted = true
+            } else if c == sep {
+                row.append(field); field = ""
+            } else if c == "\n" || c == "\r" || c == "\r\n" {
+                row.append(field); field = ""
+                if row.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) { rows.append(row) }
+                row = []
+            } else { field.append(c) }
+            i = t.index(after: i)
+        }
+        row.append(field)
+        if row.contains(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) { rows.append(row) }
+        // undo the "'" Masroufi puts before = + - @ so spreadsheets don't run them
+        return rows.map { $0.map { f in
+            if f.hasPrefix("'"), let second = f.dropFirst().first, "=+-@".contains(second) { return String(f.dropFirst()) }
+            return f
+        } }
+    }
+}
+
+// MARK: - Masroufi's own export
+
+enum OwnExport {
+    static func parse(_ rows: [[String]], data d: AppData) -> [ImportRow]? {
+        guard let header = rows.first else { return nil }
+        let h = header.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        func col(_ names: String...) -> Int? { h.firstIndex { names.contains($0) } }
+        guard let cDate = col("date"), let cAmount = col("amount (qar)"), let cType = col("type"), let cCat = col("category") else { return nil }
+        let cTime = col("time"), cName = col("name", "merchant"), cOrig = col("original amount"), cCur = col("currency"),
+            cCounted = col("counted"), cCard = col("card"), cAcc = col("account"), cBank = col("bank"), cSource = col("source"),
+            cNote = col("note"), cMsgMerchant = col("merchant in message"), cID = col("id")
+        let cal = Calendar.current
+        var out: [ImportRow] = []
+        for r in rows.dropFirst() {
+            func v(_ i: Int?) -> String { guard let i, i < r.count else { return "" }; return r[i].trimmingCharacters(in: .whitespaces) }
+            let parts = v(cDate).split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3, let home = Double(v(cAmount).replacingOccurrences(of: ",", with: "")) else { continue }
+            var comps = DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12, minute: 0)
+            let tm = v(cTime).split(separator: ":").compactMap { Int($0) }
+            if tm.count >= 2 { comps.hour = tm[0]; comps.minute = tm[1] }
+            guard let date = cal.date(from: comps) else { continue }
+            let name = v(cName), inMsg = v(cMsgMerchant)
+            let merchant = inMsg.isEmpty ? name : inMsg
+            let catText = v(cCat)
+            let cat = d.categories.first { $0.id == catText || $0.nameAR == catText || $0.nameEN.lowercased() == catText.lowercased() || $0.name(.ar) == catText || $0.name(.en) == catText }
+            let kind = TxKind(rawValue: v(cType).lowercased()) ?? .debit
+            var row = ImportRow(date: date, hasTime: tm.count >= 2, amountHome: home, amount: Double(v(cOrig)) ?? home,
+                                currency: v(cCur).isEmpty ? "QAR" : v(cCur).uppercased(), kind: kind, merchant: merchant)
+            row.categoryID = cat?.id
+            row.categoryName = cat == nil ? catText : nil
+            row.title = (!inMsg.isEmpty && name != inMsg) ? name : nil
+            row.note = v(cNote); row.card = v(cCard); row.account = v(cAcc); row.bank = v(cBank)
+            row.source = TxSource(rawValue: v(cSource)) ?? .manual
+            row.excluded = kind == .debit && v(cCounted).lowercased() == "no"
+            row.keepID = v(cID).isEmpty ? nil : v(cID)
+            out.append(row)
+        }
+        return out
+    }
+}
+
+// MARK: - Bank statements
+
+enum Statement {
+    enum Role { case date, postDate, desc, debit, credit, amount, balance, other }
+
+    static func role(_ raw: String) -> Role? {
+        let s = Importer.fold(raw)
+        guard !s.isEmpty, s.count <= 40 else { return nil }
+        let words = Set(s.split(whereSeparator: { !$0.isLetter }).map(String.init))
+        func has(_ list: [String]) -> Bool { list.contains { k in k.contains(" ") ? s.contains(k) : (words.contains(k) || s.contains(k) && k.count >= 4) } }
+        if has(["balance", "الرصيد", "رصيد"]) { return .balance }
+        if has(["debit", "withdrawal", "withdrawals", "dr", "money out", "paid out", "مدين", "سحب", "مسحوبات", "المسحوبات", "مدفوعات"]) { return .debit }
+        if has(["credit", "deposit", "deposits", "cr", "money in", "paid in", "دائن", "ايداع", "ايداعات", "الايداعات"]) { return .credit }
+        if has(["date", "تاريخ", "التاريخ"]) {
+            return has(["value", "posting", "post", "استحقاق", "القيد", "قيد"]) ? .postDate : .date
+        }
+        if has(["amount", "المبلغ", "مبلغ", "qar", "value"]) { return .amount }
+        if has(["description", "details", "detail", "narration", "particulars", "remarks", "merchant", "transaction", "البيان", "بيان", "التفاصيل", "تفاصيل", "الوصف", "وصف", "شرح"]) { return .desc }
+        if has(["reference", "ref", "cheque", "chq", "المرجع", "مرجع", "currency", "العملة", "no"]) { return .other }
+        return nil
+    }
+
+    struct Header { var cols: [(Role, CGFloat)]; var amountX: CGFloat? }
+
+    static func header(_ line: [TCell]) -> Header? {
+        var cols: [(Role, CGFloat)] = []
+        var amountCandidates: [(CGFloat, String)] = []
+        for c in line {
+            guard let r = role(c.text) else { continue }
+            if r == .amount { amountCandidates.append((c.midX, Importer.fold(c.text))) }
+            cols.append((r, c.midX))
+        }
+        let roles = Set(cols.map(\.0))
+        guard roles.contains(.date) || roles.contains(.postDate),
+              roles.contains(.debit) || roles.contains(.credit) || roles.contains(.amount),
+              roles.count >= 3 || (roles.contains(.desc) && roles.count >= 2) else { return nil }
+        // several amount columns (credit cards: original + billed): the riyal / billed one
+        let preferred = amountCandidates.first { $0.1.contains("qar") || $0.1.contains("billing") || $0.1.contains("billed") || $0.1.contains("local") || $0.1.contains("ريال") }
+        return Header(cols: cols, amountX: preferred?.0 ?? amountCandidates.last?.0)
+    }
+
+    /// The role of a cell under a header: the column whose centre is nearest.
+    static func assign(_ c: TCell, _ h: Header) -> Role {
+        guard let best = h.cols.min(by: { a, b in abs(a.1 - c.midX) < abs(b.1 - c.midX) }) else { return .other }
+        // several amount columns: only the billed (riyal) one counts
+        if best.0 == .amount, let ax = h.amountX, abs(best.1 - ax) > 0.001 { return .other }
+        return best.0
+    }
+
+    // MARK: values
+
+    static let moneyRE = try! NSRegularExpression(pattern: #"^\(?\s*(?:qar|qr|ر\.?\s?ق\.?)?\s*([-+−]?)\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,3})?)\s*([-−])?\s*(cr|dr|db|c|d)?\.?\s*\)?\s*(?:qar|qr)?$"#, options: [.caseInsensitive])
+
+    /// "1,234.50", "-45.00", "(45.00)", "45.00 CR", "QAR 12.00", "45.00-"
+    static func money(_ raw: String) -> (value: Double, negative: Bool, marker: String?)? {
+        let s = SMSParser.normalize(raw).trimmingCharacters(in: .whitespaces)
+        let ns = s as NSString
+        guard !s.isEmpty, let m = moneyRE.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        func g(_ i: Int) -> String { m.range(at: i).location == NSNotFound ? "" : ns.substring(with: m.range(at: i)) }
+        guard let v = Double(g(2).replacingOccurrences(of: ",", with: "")) else { return nil }
+        let neg = !g(1).isEmpty && g(1) != "+" || !g(3).isEmpty || (s.hasPrefix("(") && s.hasSuffix(")"))
+        let mk = g(4).lowercased()
+        return (v, neg, mk.isEmpty ? nil : (mk.hasPrefix("c") ? "cr" : "dr"))
+    }
+
+    static let dmyRE = try! NSRegularExpression(pattern: #"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})(?:\s+(\d{1,2}):(\d{2}))?"#)
+
+    /// The date in a date cell. `dayFirst` decides 05/06 (5 June in Qatar).
+    static func date(_ raw: String, dayFirst: Bool) -> (Date, Bool)? {
+        let s = SMSParser.normalize(raw).trimmingCharacters(in: .whitespaces)
+        guard !s.isEmpty, s.count <= 24 else { return nil }
+        let cal = Calendar.current
+        if let serial = Double(s), serial > 30000, serial < 80000 {        // Excel stores dates as days since 1899-12-30
+            let base = cal.date(from: DateComponents(year: 1899, month: 12, day: 30, hour: 12)) ?? Date()
+            if let d = cal.date(byAdding: .day, value: Int(serial), to: base) { return (d, false) }
+        }
+        let ns = s as NSString
+        if let m = dmyRE.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) {
+            func g(_ i: Int) -> Int? { m.range(at: i).location == NSNotFound ? nil : Int(ns.substring(with: m.range(at: i))) }
+            guard let a = g(1), let b = g(2), var y = g(3) else { return nil }
+            if y < 100 { y += 2000 }
+            let (d, mo) = dayFirst ? (a, b) : (b, a)
+            guard (1...12).contains(mo), (1...31).contains(d) else { return nil }
+            var c = DateComponents(year: y, month: mo, day: d, hour: 12)
+            var hasTime = false
+            if let h = g(4), let mi = g(5) { c.hour = h; c.minute = mi; hasTime = true }
+            return cal.date(from: c).map { ($0, hasTime) }
+        }
+        // "12-Dec-2026", "12 DEC 26", "2026-12-12", "Dec 12, 2026": only when the cell starts with the date
+        guard s.first?.isNumber == true || s.first?.isLetter == true, let (d, t) = SMSParser.findDate(s) else { return nil }
+        let start = s.prefix(3).lowercased()
+        guard s.first?.isNumber == true || SMSParser.monthNumbers[start] != nil else { return nil }
+        return (t ? d : (cal.date(bySettingHour: 12, minute: 0, second: 0, of: d) ?? d), t)
+    }
+
+    static let skipWords = ["opening balance", "closing balance", "balance brought forward", "brought forward", "carried forward", "balance b/f",
+                            "balance c/f", "total", "subtotal", "الرصيد الافتتاحي", "رصيد افتتاحي", "الرصيد السابق", "رصيد سابق", "الرصيد الختامي", "المجموع"]
+    static let creditWords = ["payment received", "payment - thank", "thank you", "refund", "reversal", "reversed", "cashback", "cash back", "salary",
+                              "transfer from", "inward", "deposit", "credit interest", "استرداد", "استرجاع", "راتب", "ايداع", "سداد", "تحويل وارد"]
+
+    struct Draft {
+        var date: Date; var hasTime: Bool; var desc: [String]; var debit: Double?; var credit: Double?; var amount: (Double, Bool, String?)?; var balance: Double?
+        var y: CGFloat = 0; var page: Int = -1
+    }
+
+    static func parse(_ lines: [[TCell]], text: String, existing d: AppData) -> ImportResult? {
+        // which way round are dates written? (any day above 12 tells)
+        var dayFirst = true, decided = false
+        for l in lines { for c in l {
+            let s = SMSParser.normalize(c.text); let ns = s as NSString
+            if let m = dmyRE.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)),
+               let a = Int(ns.substring(with: m.range(at: 1))), let b = Int(ns.substring(with: m.range(at: 2))) {
+                if a > 12 { dayFirst = true; decided = true; break }
+                if b > 12 { dayFirst = false; decided = true; break }
+            }
+        }; if decided { break } }
+
+        var header: Header? = nil
+        var drafts: [Draft] = []
+        var previous: [TCell] = []
+        var undo: (index: Int, desc: [String])? = nil      // the last line glued to a transaction, in case it was half a header
+        for line in lines {
+            defer { previous = line }
+            if let h = Statement.header(line) { header = h; undo = nil; continue }
+            // headers printed on two lines ("Transaction" over "Date")
+            if !previous.isEmpty, let h = Statement.header(stack(previous, line)) {
+                header = h
+                if let u = undo, u.index < drafts.count { drafts[u.index].desc = u.desc }
+                undo = nil
+                continue
+            }
+            undo = nil
+            guard let h = header else { continue }
+            var dateCell: (Date, Bool)? = nil
+            var desc: [String] = []
+            var debit: Double? = nil, credit: Double? = nil, balance: Double? = nil
+            var amount: (Double, Bool, String?)? = nil
+            for c in line {
+                let r = assign(c, h)
+                switch r {
+                case .date:
+                    if dateCell == nil, let dt = date(c.text, dayFirst: dayFirst) { dateCell = dt } else { desc.append(c.text) }
+                case .postDate:
+                    if dateCell == nil, let dt = date(c.text, dayFirst: dayFirst), !h.cols.contains(where: { $0.0 == .date }) { dateCell = dt }
+                case .debit: if let m = money(c.text) { debit = m.value } else { desc.append(c.text) }
+                case .credit: if let m = money(c.text) { credit = m.value } else { desc.append(c.text) }
+                case .amount: if let m = money(c.text) { amount = (m.value, m.negative, m.marker) } else { desc.append(c.text) }
+                case .balance: if let m = money(c.text) { balance = m.negative || m.marker == "dr" ? -m.value : m.value }
+                case .desc: desc.append(c.text)
+                case .other: break
+                }
+            }
+            let descText = desc.joined(separator: " ")
+            if Statement.skipWords.contains(where: { Importer.fold(descText).hasPrefix($0) || Importer.fold(descText) == $0 }) && dateCell == nil { continue }
+            if let dt = dateCell {
+                if Statement.skipWords.contains(where: { Importer.fold(descText).contains($0) }) && debit == nil && credit == nil && amount == nil { continue }
+                var dr = Draft(date: dt.0, hasTime: dt.1, desc: desc, debit: debit, credit: credit, amount: amount, balance: balance)
+                dr.y = line.first?.y ?? 0; dr.page = line.first?.page ?? -1
+                drafts.append(dr)
+            } else if let last = drafts.last {
+                // only right under its transaction (not page headers, footers or page numbers further away)
+                let page = line.first?.page ?? -1
+                let close = page == -1 ? line.allSatisfy({ assign($0, h) == .desc }) : (page == last.page && last.y - (line.first?.y ?? 0) < 26)
+                guard close else { continue }
+                // a description that runs over a second line; or amounts printed on the line after the date
+                if !descText.isEmpty && debit == nil && credit == nil && amount == nil {
+                    undo = (drafts.count - 1, last.desc)
+                    drafts[drafts.count - 1].desc.append(descText)
+                    drafts[drafts.count - 1].y = line.first?.y ?? last.y
+                }
+                else if drafts[drafts.count - 1].debit == nil && drafts[drafts.count - 1].credit == nil && drafts[drafts.count - 1].amount == nil {
+                    drafts[drafts.count - 1].debit = debit; drafts[drafts.count - 1].credit = credit; drafts[drafts.count - 1].amount = amount
+                    if balance != nil { drafts[drafts.count - 1].balance = balance }
+                    if !descText.isEmpty { drafts[drafts.count - 1].desc.append(descText) }
+                }
+            }
+        }
+        if drafts.isEmpty { drafts = headerless(lines, dayFirst: dayFirst) }
+        drafts.removeAll { ($0.debit ?? 0) == 0 && ($0.credit ?? 0) == 0 && ($0.amount?.0 ?? 0) == 0 }
+        guard !drafts.isEmpty else { return nil }
+
+        // sign rules for a single amount column
+        let signed = drafts.compactMap(\.amount)
+        let negatives = signed.filter { $0.1 }.count, positives = signed.filter { !$0.1 }.count
+        let negativeIsDebit = negatives >= positives      // the more common sign is spending
+
+        var bank = ""
+        for (r, n) in SMSParser.banks where r.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil { bank = n; break }
+
+        // chronological order to read the running balance
+        let ascending = (drafts.first?.date ?? Date()) <= (drafts.last?.date ?? Date())
+        let chrono: [Draft] = ascending ? drafts : Array(drafts.reversed())
+        var rows: [ImportRow] = []
+        var prevBalance: Double? = nil
+        var checked = 0, checkable = 0
+        for dr in chrono {
+            let descText = dr.desc.joined(separator: " ").replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces)
+            var kind: TxKind = .debit
+            var value = 0.0
+            if let db = dr.debit, db > 0 { kind = .debit; value = db }
+            else if let cr = dr.credit, cr > 0 { kind = .credit; value = cr }
+            else if let a = dr.amount {
+                value = a.0
+                if let mk = a.2 { kind = mk == "cr" ? .credit : .debit }
+                else if negatives > 0 { kind = a.1 == negativeIsDebit ? .debit : .credit }
+                else { kind = creditWords.contains(where: { Importer.fold(descText).contains($0) }) ? .credit : .debit }
+            }
+            var ok: Bool? = nil
+            if let bal = dr.balance {
+                if let prev = prevBalance {
+                    checkable += 1
+                    let delta = bal - prev
+                    if abs(abs(delta) - value) < 0.011 {
+                        kind = delta > 0 ? .credit : .debit     // the balance settles which way the money went
+                        ok = true; checked += 1
+                    } else { ok = false }
+                }
+                prevBalance = bal
+            }
+            var row = ImportRow(date: dr.date, hasTime: dr.hasTime, amountHome: (value * 100).rounded() / 100, amount: value, kind: kind,
+                                merchant: merchant(from: descText), raw: descText)
+            row.bank = bank
+            row.balance = dr.balance
+            row.balanceOK = ok
+            row.card = card(in: descText)
+            if let f = foreign(in: descText) { row.currency = f.0; row.amount = f.1 }
+            rows.append(row)
+        }
+        if !ascending { rows.reverse() }
+        return ImportResult(kind: .statement, rows: rows, bank: bank, checked: checked, checkable: checkable)
+    }
+
+    /// Two header lines as one: cells that sit over each other are joined.
+    static func stack(_ top: [TCell], _ bottom: [TCell]) -> [TCell] {
+        var out: [TCell] = []
+        var usedTop = Set<Int>()
+        for c in bottom {
+            if let i = top.indices.first(where: { !usedTop.contains($0) && top[$0].minX < c.maxX && c.minX < top[$0].maxX }) {
+                usedTop.insert(i)
+                out.append(TCell(text: top[i].text + " " + c.text, minX: min(top[i].minX, c.minX), maxX: max(top[i].maxX, c.maxX), y: c.y, page: c.page))
+            } else { out.append(c) }
+        }
+        for i in top.indices where !usedTop.contains(i) { out.append(top[i]) }
+        return out.sorted { $0.minX < $1.minX }
+    }
+
+    /// No header row (some PDFs, scans): a line that starts or ends with a date, amounts at the other end.
+    static func headerless(_ lines: [[TCell]], dayFirst: Bool) -> [Draft] {
+        var out: [Draft] = []
+        for line in lines where line.count >= 2 {
+            var cells = line
+            var dt = date(cells.first!.text, dayFirst: dayFirst)
+            if dt != nil { cells.removeFirst() } else if let last = cells.last, let d2 = date(last.text, dayFirst: dayFirst) { dt = d2; cells.removeLast() }
+            if dt == nil {
+                if !out.isEmpty, !line.contains(where: { money($0.text) != nil }) { out[out.count - 1].desc.append(line.map(\.text).joined(separator: " ")) }
+                continue
+            }
+            if let second = cells.first, date(second.text, dayFirst: dayFirst) != nil { cells.removeFirst() }   // value date next to it
+            var nums: [(Double, Bool, String?)] = []
+            while let last = cells.last, let m = money(last.text) { nums.insert((m.value, m.negative, m.marker), at: 0); cells.removeLast() }
+            guard !nums.isEmpty else { continue }
+            var d = Draft(date: dt!.0, hasTime: dt!.1, desc: cells.map(\.text), debit: nil, credit: nil, amount: nil, balance: nil)
+            if nums.count >= 2 { d.amount = nums[nums.count - 2]; d.balance = nums.last!.1 ? -nums.last!.0 : nums.last!.0 } else { d.amount = nums[0] }
+            out.append(d)
+        }
+        return out
+    }
+
+    static let maskRE = try! NSRegularExpression(pattern: #"(?:[xX*•]{2,}[\s-]?)+(\d{4})"#)
+    static let junkRE = try! NSRegularExpression(pattern: #"(?i)\b(?:pos|purchase|purchases|debit card|credit card|card|visa|mastercard|master card|ecom|e-com|online|contactless|apple pay|txn|trx|ref|no\.?)\b|(?:[xX*•]{2,}[\s-]?)+\d{4}|\b\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d{5,}\b|\b(?:eur|gbp|usd|chf|try|sek|nok|dkk|aed|sar)\s?[0-9][0-9,.]*"#)
+    static let foreignRE = try! NSRegularExpression(pattern: #"(?i)\b(EUR|GBP|USD|CHF|TRY|SEK|NOK|DKK|PLN|CZK|HUF|AED|SAR|KWD|BHD|OMR|EGP|JOD|INR|THB|MYR|SGD|JPY|AUD|CAD)\s?((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,3})?)"#)
+
+    static func card(in s: String) -> String {
+        let ns = s as NSString
+        guard let m = maskRE.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) else { return "" }
+        return ns.substring(with: m.range(at: 1))
+    }
+
+    static func foreign(in s: String) -> (String, Double)? {
+        let ns = s as NSString
+        guard let m = foreignRE.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)),
+              let v = Double(ns.substring(with: m.range(at: 2)).replacingOccurrences(of: ",", with: "")), v > 0 else { return nil }
+        return (ns.substring(with: m.range(at: 1)).uppercased(), v)
+    }
+
+    /// The merchant out of a statement line: without card numbers, dates, references and payment words.
+    static func merchant(from desc: String) -> String {
+        let ns = desc as NSString
+        var s = junkRE.stringByReplacingMatches(in: desc, range: NSRange(location: 0, length: ns.length), withTemplate: " ")
+        s = s.replacingOccurrences(of: #"[\s\-/,:*#]+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        let cleaned = SMSParser.cleanMerchant(s)
+        return cleaned.isEmpty ? String(desc.prefix(40)) : cleaned
+    }
+}
+
+// MARK: - Already in the app?
+
+enum Dedupe {
+    /// One existing transaction can only cover one imported line (two coffees of 3.00 on one day stay two).
+    static func mark(_ rows: inout [ImportRow], existing: [Transaction], own: Bool) {
+        let cal = Calendar.current
+        var used = Set<String>()
+        var byKey: [String: [Transaction]] = [:]          // "debit|45.50" → transactions
+        for x in existing { byKey["\(x.kind.rawValue)|\(Int((x.amountHome * 100).rounded()))", default: []].append(x) }
+        let foreign = existing.filter { $0.currency != "QAR" }
+        for i in rows.indices {
+            let r = rows[i]
+            if let id = r.keepID, existing.contains(where: { $0.id == id }) { rows[i].duplicate = true; rows[i].include = false; used.insert(id); continue }
+            var pool = byKey["\(r.kind.rawValue)|\(Int((r.amountHome * 100).rounded()))"] ?? []
+            // purchases abroad were converted at the day's rate: allow 3%
+            pool += foreign.filter { $0.kind == r.kind && abs($0.amountHome - r.amountHome) <= r.amountHome * 0.03 }
+            let rKey = SMSParser.merchantKey(r.merchant)
+            let rText = Importer.fold(r.raw.isEmpty ? r.merchant : r.raw)
+            var best: (Transaction, Int)? = nil
+            for x in pool where !used.contains(x.id) {
+                let days = abs(cal.dateComponents([.day], from: cal.startOfDay(for: x.date), to: cal.startOfDay(for: r.date)).day ?? 99)
+                let sameMerchant = (!rKey.isEmpty && rKey == x.merchantKey) || (!x.merchantKey.isEmpty && rText.contains(x.merchantKey.lowercased()))
+                    || Importer.fold(x.displayName) == Importer.fold(r.title ?? r.merchant)
+                var score = 0
+                if own {
+                    guard days == 0 else { continue }
+                    if r.hasTime && !x.noTime { guard abs(x.date.timeIntervalSince(r.date)) < 90 else { continue } }
+                    score = sameMerchant ? 10 : (r.merchant.isEmpty && x.merchant.isEmpty ? 5 : 0)
+                } else {
+                    guard days <= 3 else { continue }          // statements show the posting day, a day or three later
+                    if days == 0 { score += 3 }
+                    if days == 1 { score += 1 }
+                    if sameMerchant { score += 3 }
+                }
+                if score >= 3, best == nil || score > best!.1 { best = (x, score) }
+            }
+            if let b = best { rows[i].duplicate = true; rows[i].include = false; used.insert(b.0.id) }
+        }
+    }
+}
+
+// MARK: - PDF: rebuild the table from where each character sits
+
+enum PDFTable {
+    struct Word { var text: String; var rect: CGRect }
+
+    static func lines(_ doc: PDFDocument) async -> (lines: [[TCell]], text: String, scanned: Bool) {
+        var all: [[TCell]] = []
+        var text = ""
+        for p in 0..<doc.pageCount {
+            guard let page = doc.page(at: p) else { continue }
+            let s = page.string ?? ""
+            text += s + "\n"
+            all += pageLines(page, s, index: p)
+        }
+        if text.filter({ $0.isLetter || $0.isNumber }).count < 40 {      // a scanned statement: read the pictures
+            all = []
+            for p in 0..<doc.pageCount {
+                guard let page = doc.page(at: p) else { continue }
+                let b = page.bounds(for: .mediaBox)
+                let img = page.thumbnail(of: CGSize(width: b.width * 2.5, height: b.height * 2.5), for: .mediaBox)
+                let cells = await OCR.cells(img)
+                text += cells.map(\.text).joined(separator: " ") + "\n"
+                for row in OCR.rows(cells) {
+                    all.append(row.map { TCell(text: $0.text, minX: $0.box.minX * 1000, maxX: $0.box.maxX * 1000, y: $0.box.midY * b.height, page: p) })
+                }
+            }
+            return (all, text, true)
+        }
+        return (all, text, false)
+    }
+
+    static func pageLines(_ page: PDFPage, _ s: String, index: Int) -> [[TCell]] {
+        let ns = s as NSString
+        var words: [Word] = []
+        var cur = ""
+        var rect = CGRect.null
+        func flush() {
+            if !cur.isEmpty && !rect.isNull { words.append(Word(text: cur, rect: rect)) }
+            cur = ""; rect = .null
+        }
+        var i = 0
+        while i < ns.length {
+            let r = ns.rangeOfComposedCharacterSequence(at: i)
+            let ch = ns.substring(with: r)
+            i = r.location + r.length
+            if ch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { flush(); continue }
+            let b = page.characterBounds(at: r.location)
+            if b.isEmpty || b.width <= 0 { cur += ch; continue }
+            if !rect.isNull {
+                let h = max(rect.height, b.height)
+                let sameLine = abs(b.midY - rect.midY) < h * 0.5
+                let gap = b.minX >= rect.maxX ? b.minX - rect.maxX : rect.minX - b.maxX
+                if !sameLine || gap > max(1.5, h * 0.3) { flush() }
+            }
+            cur += ch
+            rect = rect.isNull ? b : rect.union(b)
+        }
+        flush()
+        guard !words.isEmpty else { return [] }
+        // lines: top to bottom
+        let sorted = words.sorted { $0.rect.midY > $1.rect.midY }
+        var lines: [[Word]] = []
+        for w in sorted {
+            if let ref = lines.last?.first, abs(ref.rect.midY - w.rect.midY) < min(ref.rect.height, w.rect.height) * 0.55 {
+                lines[lines.count - 1].append(w)
+            } else { lines.append([w]) }
+        }
+        // cells: words closer than about half a letter's height belong together
+        return lines.map { line in
+            let ws = line.sorted { $0.rect.minX < $1.rect.minX }
+            var cells: [[Word]] = []
+            for w in ws {
+                if let last = cells.last?.last, w.rect.minX - last.rect.maxX < max(3.5, min(w.rect.height, last.rect.height) * 0.6) {
+                    cells[cells.count - 1].append(w)
+                } else { cells.append([w]) }
+            }
+            return cells.map { group in
+                let rtl = group.contains { w in w.text.unicodeScalars.contains { u in (0x0600...0x06FF).contains(u.value) } }
+                let ordered: [Word] = rtl ? Array(group.reversed()) : group
+                let minX = group.map(\.rect.minX).min() ?? 0, maxX = group.map(\.rect.maxX).max() ?? 0
+                let y = group.map(\.rect.midY).reduce(0, +) / CGFloat(max(1, group.count))
+                return TCell(text: ordered.map(\.text).joined(separator: " "), minX: minX, maxX: maxX, y: y, page: index)
+            }
+        }
+    }
+}
+
+// MARK: - Excel (.xlsx): unzip and read the first sheet
+
+enum XLSX {
+    static func rows(_ data: Data) -> [[String]]? {
+        let bytes = [UInt8](data)
+        guard let entries = Zip.entries(bytes) else { return nil }
+        let shared = entries["xl/sharedStrings.xml"].flatMap { Zip.extract(bytes, $0) }.map { SharedStrings.parse($0) } ?? []
+        let sheetName = entries.keys.contains("xl/worksheets/sheet1.xml") ? "xl/worksheets/sheet1.xml"
+            : entries.keys.filter { $0.hasPrefix("xl/worksheets/") && $0.hasSuffix(".xml") }.sorted().first
+        guard let name = sheetName, let entry = entries[name], let xml = Zip.extract(bytes, entry) else { return nil }
+        return Sheet.parse(xml, shared: shared)
+    }
+
+    enum Zip {
+        struct Entry { let method: Int; let compressed: Int; let size: Int; let offset: Int }
+        static func u16(_ b: [UInt8], _ i: Int) -> Int { i + 1 < b.count ? Int(b[i]) | Int(b[i + 1]) << 8 : 0 }
+        static func u32(_ b: [UInt8], _ i: Int) -> Int { i + 3 < b.count ? Int(b[i]) | Int(b[i + 1]) << 8 | Int(b[i + 2]) << 16 | Int(b[i + 3]) << 24 : 0 }
+
+        static func entries(_ b: [UInt8]) -> [String: Entry]? {
+            guard b.count > 22 else { return nil }
+            var eocd = -1
+            var i = b.count - 22
+            let stop = max(0, b.count - 65_557)
+            while i >= stop { if u32(b, i) == 0x06054b50 { eocd = i; break }; i -= 1 }
+            guard eocd >= 0 else { return nil }
+            let count = u16(b, eocd + 10)
+            var p = u32(b, eocd + 16)
+            var out: [String: Entry] = [:]
+            for _ in 0..<count {
+                guard u32(b, p) == 0x02014b50 else { break }
+                let method = u16(b, p + 10), comp = u32(b, p + 20), size = u32(b, p + 24)
+                let nameLen = u16(b, p + 28), extra = u16(b, p + 30), comment = u16(b, p + 32), local = u32(b, p + 42)
+                guard p + 46 + nameLen <= b.count else { break }
+                let name = String(decoding: b[(p + 46)..<(p + 46 + nameLen)], as: UTF8.self)
+                out[name] = Entry(method: method, compressed: comp, size: size, offset: local)
+                p += 46 + nameLen + extra + comment
+            }
+            return out
+        }
+
+        static func extract(_ b: [UInt8], _ e: Entry) -> Data? {
+            guard u32(b, e.offset) == 0x04034b50 else { return nil }
+            let start = e.offset + 30 + u16(b, e.offset + 26) + u16(b, e.offset + 28)
+            guard start + e.compressed <= b.count else { return nil }
+            let src = Array(b[start..<(start + e.compressed)])
+            if e.method == 0 { return Data(src) }
+            guard e.method == 8, e.size > 0 else { return nil }
+            var dst = [UInt8](repeating: 0, count: e.size)
+            let n = src.withUnsafeBufferPointer { s in
+                dst.withUnsafeMutableBufferPointer { d in
+                    compression_decode_buffer(d.baseAddress!, e.size, s.baseAddress!, e.compressed, nil, COMPRESSION_ZLIB)
+                }
+            }
+            return n > 0 ? Data(dst.prefix(n)) : nil
+        }
+    }
+
+    final class SharedStrings: NSObject, XMLParserDelegate {
+        var items: [String] = []
+        var cur = ""
+        var inT = false
+        static func parse(_ data: Data) -> [String] {
+            let d = SharedStrings()
+            let p = XMLParser(data: data)
+            p.delegate = d
+            p.parse()
+            return d.items
+        }
+        func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String] = [:]) {
+            if name == "si" { cur = "" } else if name == "t" { inT = true }
+        }
+        func parser(_ parser: XMLParser, foundCharacters string: String) { if inT { cur += string } }
+        func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+            if name == "t" { inT = false } else if name == "si" { items.append(cur) }
+        }
+    }
+
+    final class Sheet: NSObject, XMLParserDelegate {
+        let shared: [String]
+        var rows: [[Int: String]] = []
+        var row: [Int: String] = [:]
+        var col = 0
+        var type = ""
+        var value = ""
+        var inValue = false
+        init(shared: [String]) { self.shared = shared }
+
+        static func parse(_ data: Data, shared: [String]) -> [[String]] {
+            let s = Sheet(shared: shared)
+            let p = XMLParser(data: data)
+            p.delegate = s
+            p.parse()
+            return s.rows.map { r in
+                guard let maxCol = r.keys.max() else { return [] }
+                return (0...maxCol).map { r[$0] ?? "" }
+            }
+        }
+
+        static func column(_ ref: String) -> Int {
+            var n = 0
+            for ch in ref.uppercased() {
+                guard let a = ch.asciiValue, a >= 65, a <= 90 else { break }
+                n = n * 26 + Int(a - 64)
+            }
+            return max(0, n - 1)
+        }
+
+        func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String] = [:]) {
+            switch name {
+            case "row": row = [:]; col = 0
+            case "c":
+                if let r = attributes["r"] { col = Sheet.column(r) }
+                type = attributes["t"] ?? ""
+                value = ""
+            case "v", "t": inValue = true
+            default: break
+            }
+        }
+        func parser(_ parser: XMLParser, foundCharacters string: String) { if inValue { value += string } }
+        func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
+            switch name {
+            case "v", "t": inValue = false
+            case "c":
+                var v = value
+                if type == "s", let i = Int(value), i < shared.count { v = shared[i] }
+                if !v.isEmpty { row[col] = v }
+                col += 1
+            case "row": rows.append(row)
+            default: break
+            }
+        }
+    }
+}

@@ -87,14 +87,14 @@ jobs:
             xcrun simctl io "$1" screenshot "shots/$5.png" >/dev/null
           }
           prep "$UDID"
-          for s in today subs goals goal challenge-new split split-detail assistant story story2 story3 add-eur txs settings-cur detail plan; do
+          for s in import-pdf import-csv import add-paste receipt-test settings-cur txs detail today; do
             shoot "$UDID" "$s" ar wine "$s"
           done
-          for s in assistant subs split-detail story; do shoot "$UDID" "$s" en navy "en-$s"; done
+          for s in import-pdf add-paste receipt-test; do shoot "$UDID" "$s" en navy "en-$s"; done
           SMALL=$(python3 .github/pick_sim.py small)
           if [ -n "$SMALL" ]; then
             prep "$SMALL"
-            for s in today assistant goals split-detail story; do shoot "$SMALL" "$s" ar wine "small-$s"; done
+            for s in import-pdf add-paste import; do shoot "$SMALL" "$s" ar wine "small-$s"; done
           fi
           xcrun simctl list devices booted > shots/devices.txt
       - name: Publish screenshots on the "shots" branch

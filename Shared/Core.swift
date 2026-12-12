@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Models
 
 enum TxKind: String, Codable { case debit, credit }
-enum TxSource: String, Codable { case sms, manual, applePay, receipt }
+enum TxSource: String, Codable { case sms, manual, applePay, receipt, statement }
 enum Lang: String, Codable, CaseIterable { case ar, en }
 
 struct Transaction: Codable, Identifiable, Hashable {
@@ -697,11 +697,11 @@ enum Ledger {
             if let f = s.first, "=+-@".contains(f) { s = "'" + s } // stop spreadsheet formulas
             return s.contains(where: { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }) ? "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : s
         }
-        var rows = ["Date,Time,Name,Category,Amount (QAR),Original amount,Currency,Type,Counted,Card,Account,Bank,Source,Note,Merchant in message"]
+        var rows = ["Date,Time,Name,Category,Amount (QAR),Original amount,Currency,Type,Counted,Card,Account,Bank,Source,Note,Merchant in message,ID"]
         for x in d.transactions.sorted(by: { $0.date < $1.date }) {
             rows.append([key(x.date), x.noTime ? "" : Fmt.time(x.date), x.displayName, d.category(x.categoryID).name(lang),
                          String(format: "%.2f", x.amountHome), String(x.amount), x.currency, x.kind.rawValue, x.counts ? "yes" : "no",
-                         x.card, x.account, x.bank, x.source.rawValue, x.note, x.merchant].map(q).joined(separator: ","))
+                         x.card, x.account, x.bank, x.source.rawValue, x.note, x.merchant, x.id].map(q).joined(separator: ","))
         }
         return "\u{FEFF}" + rows.joined(separator: "\r\n") + "\r\n"
     }
