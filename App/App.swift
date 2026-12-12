@@ -53,7 +53,9 @@ final class Store: ObservableObject {
     func t(_ key: String, _ vars: [String: String] = [:]) -> String { L10n.t(key, lang, vars) }
     func reload() {
         guard !Demo.active else { return }
-        data = Persistence.load()
+        let disk = Persistence.load()
+        if disk.rev >= data.rev { data = disk }          // never step back to an older copy (one that missed a save)
+        else { Persistence.save(data) }
         Currency.live = data.rates
     }
 
@@ -173,9 +175,11 @@ final class Store: ObservableObject {
 
     func update(_ change: (inout AppData) -> Void) {
         if Demo.active { var d = data; change(&d); data = d; return }
-        var d = Persistence.load() // merge with anything the Shortcuts action saved meanwhile
-        if d.transactions.count < data.transactions.count { d = data }
+        // the newer of the saved copy (the Shortcuts action may have added to it) and the one in memory
+        let disk = Persistence.load()
+        var d = disk.rev >= data.rev ? disk : data
         change(&d)
+        d.rev = max(disk.rev, data.rev) + 1
         data = d
         Persistence.save(d)
         WidgetCenter.shared.reloadAllTimelines()
@@ -188,9 +192,11 @@ final class Store: ObservableObject {
     // Logging from the automation
     @discardableResult
     func logSMS(_ text: String) -> LogResult {
-        var d = Persistence.load()
+        let disk = Persistence.load()
+        var d = disk.rev >= data.rev ? disk : data
         let r = Ledger.log(text: text, into: &d)
         d.lastAutoRun = Date()   // proof the automation works, even when the message wasn't a purchase
+        d.rev = max(disk.rev, data.rev) + 1
         data = d
         Persistence.save(d)
         if !r.added.isEmpty {
@@ -204,8 +210,10 @@ final class Store: ObservableObject {
     /// Logging from the Apple Pay (Wallet) automation.
     @discardableResult
     func logApplePay(amount: String, merchant: String, card: String) -> LogResult {
-        var d = Persistence.load()
+        let disk = Persistence.load()
+        var d = disk.rev >= data.rev ? disk : data
         let r = Ledger.logApplePay(amount: amount, merchant: merchant, card: card, into: &d)
+        d.rev = max(disk.rev, data.rev) + 1
         data = d
         Persistence.save(d)
         if !r.added.isEmpty {
@@ -364,8 +372,19 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Deletes everything that was recorded (transactions and all that was built on them: goals, plans, splits, challenges…).
+    /// The settings (language, look, budget, salary day) and today's exchange rates stay.
     func wipe() {
-        update { d in d.transactions = []; d.merchantMap = [:]; d.merchantNames = [:]; d.notified = [:]; d.categories = Category.defaults; d.lastAuto = nil; d.lastAutoRun = nil; d.autoConfirmed = nil }
+        update { d in
+            var fresh = AppData()
+            fresh.settings = d.settings
+            fresh.rates = d.rates; fresh.ratesDate = d.ratesDate
+            fresh.refundsChecked = true
+            fresh.rev = d.rev
+            d = fresh
+        }
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
     }
 }
 

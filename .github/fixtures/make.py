@@ -329,31 +329,35 @@ os.makedirs(os.path.join(HERE, "batch"), exist_ok=True)
 def exif_bytes(when):
     ex = Image.Exif(); ex[0x8769] = {0x9003: when}; ex[0x0132] = when
     return ex.tobytes()
-def messages_shot(path, items, when, dark=False, rtl=False, contact="QIB"):
+def messages_shot(path, items, when, dark=False, rtl=False, contact="QIB", fsz=51):
     W = 1179
     bg, bubble, ink, grey = ((0, 0, 0), (38, 38, 41), (245, 245, 247), (142, 142, 147)) if dark else ((255, 255, 255), (233, 233, 235), (0, 0, 0), (128, 128, 133))
-    fsz = 51; f = ImageFont.truetype(sans, fsz); fs = ImageFont.truetype(sans, 34); fsb = ImageFont.truetype(sansb, 34)
+    f = ImageFont.truetype(sans, fsz); fs = ImageFont.truetype(sans, 34); fsb = ImageFont.truetype(sansb, 34)
     im = Image.new('RGB', (W, 2556), bg); d = ImageDraw.Draw(im)
     d.text((90, 50), "9:41", font=ImageFont.truetype(sansb, 50), fill=ink)
     d.ellipse((W/2-55, 170, W/2+55, 280), fill=(160, 160, 168)); tw = d.textlength(contact, font=fs); d.text(((W-tw)/2, 295), contact, font=fs, fill=ink)
     y = 400; maxw = int(W*0.68)
-    for kind, text in items:
-        if kind == "stamp":
-            y += 28; tw = d.textlength(text, font=fs); d.text(((W-tw)/2, y), text, font=fs, fill=grey); y += 70; continue
+    def wrap(text):
         words = text.split(" "); lines = []; cur = ""
         for w in words:
             t = (cur + " " + w).strip()
             if d.textlength(t, font=f) > maxw - 60 and cur: lines.append(cur); cur = w
             else: cur = t
-        lines.append(cur)
-        bw = max(d.textlength(l, font=f) for l in lines) + 60; bh = len(lines)*int(fsz*1.27) + 34
+        lines.append(cur); return lines
+    for kind, text in items:
+        if kind == "stamp":
+            y += 28; tw = d.textlength(text, font=fs); d.text(((W-tw)/2, y), text, font=fs, fill=grey); y += 70; continue
+        # "bi": one bubble holding the Arabic text (right-aligned) and then the English text (left-aligned)
+        parts = [(wrap(text[0]), True), (wrap(text[1]), False)] if kind == "bi" else [(wrap(text), rtl)]
+        lines = [(l, r) for ls, r in parts for l in ls]
+        bw = max(d.textlength(l, font=f) for l, _ in lines) + 60; bh = len(lines)*int(fsz*1.27) + 34
         x0 = W - 40 - bw if rtl else 40
         d.rounded_rectangle((x0, y, x0+bw, y+bh), radius=48, fill=bubble)
-        for k, l in enumerate(lines):
-            lx = x0 + bw - 30 - d.textlength(l, font=f) if rtl else x0 + 30
+        for k, (l, r) in enumerate(lines):
+            lx = x0 + bw - 30 - d.textlength(l, font=f) if r else x0 + 30
             d.text((lx, y + 17 + k*int(fsz*1.27)), l, font=f, fill=ink)
         y += bh + 14
-    d.rounded_rectangle((40, 2380, W-40, 2470), radius=45, outline=grey, width=3); d.text((90, 2400), "Text Message", font=fs, fill=grey)
+    if y < 2360: d.rounded_rectangle((40, 2380, W-40, 2470), radius=45, outline=grey, width=3); d.text((90, 2400), "Text Message", font=fs, fill=grey)
     im.save(path, quality=88, exif=exif_bytes(when))
 
 sms = {
@@ -376,5 +380,32 @@ messages_shot(os.path.join(HERE, "15_sms_ar.jpg"), [
 expected["batch"] = [["2026-12-10", 64.00, "D", "snoonu", "20:01"], ["2026-12-10", 12.00, "D", "karak", ""], ["2026-12-11", 150.00, "D", "woqod", ""],
                      ["2026-12-12", 23.00, "D", "pi coffee", "09:41"], ["2026-12-12", 45.50, "D", "talabat", "14:05"], ["2026-12-12", 18500.00, "C", "", "16:30"]]
 expected["15_sms_ar.jpg"] = [["2026-12-09", 92.25, "D", "لولو", "19:40"], ["2026-12-11", 35.00, "D", "الشام", "10:05"], ["2026-12-12", 210.00, "D", "طلبات", "18:15"]]
+# bilingual messages: Arabic and English in one bubble, or as two bubbles one under the other; and two real twins
+messages_shot(os.path.join(HERE, "16_sms_bilingual.jpg"), [("stamp", "Today 2:23 PM"),
+    ("bi", ("تم استخدام بطاقتك المنتهية بـ 1234 لعملية شراء بمبلغ 210.54 ر.ق لدى UBER *TRIP بتاريخ 12/12/2026 14:22",
+            "Your card ending 1234 was used for a purchase of QAR 210.54 at UBER *TRIP on 12/12/2026 14:22")),
+    ("bi", ("تم خصم مبلغ 264.32 ر.ق من بطاقتك المنتهية بـ 1234 لدى لولو هايبرماركت بتاريخ 12/12/2026 16:05",
+            "Your card ending 1234 was used for QAR 264.32 at LULU HYPERMARKET on 12/12/2026 16:05")),
+    ("stamp", "Today 6:40 PM"),
+    ("msg", "تم خصم مبلغ 10.00 ر.ق من بطاقتك المنتهية بـ 1234 لدى قطر الخيرية"),
+    ("msg", "Your card ending 1234 was used for QAR 10.00 at QATAR CHARITY"),
+    ("msg", "Debit card ***5 used for QAR 12.00 at KARAK HOUSE"),
+    ("msg", "Debit card ***5 used for QAR 12.00 at KARAK HOUSE")], "2026:12:12 21:00:00", fsz=44)
+expected["16_sms_bilingual.jpg"] = [["2026-12-12", 210.54, "D", "uber", "14:22"], ["2026-12-12", 264.32, "D", "lulu", "16:05"],
+    ["2026-12-12", 10.00, "D", "charity", "18:40"], ["2026-12-12", 12.00, "D", "karak", ""]]
+
+# messages forwarded together from the Messages app, pasted: one per line, no blank lines
+os.makedirs(os.path.join(HERE, "paste"), exist_ok=True)
+open(os.path.join(HERE, "paste", "forwarded.txt"), "w").write("\n".join([
+    "Your card ending 1234 was used for QAR 23.00 at PI COFFEE QATAR on 12/12/2026 09:41",
+    "Your card ending 1234 was used for QAR 12.00 at KARAK HOUSE on 12/12/2026 10:05",
+    "Your card ending 1234 was used for QAR 12.00 at KARAK HOUSE on 12/12/2026 16:30",
+    "تم خصم مبلغ 150.00 ر.ق من بطاقتك المنتهية بـ 1234 لدى وقود الضعاين بتاريخ 11/12/2026 13:15",
+    "Your card ending 1234 was used for QAR 150.00 at WOQOD AL DAYEEN on 11/12/2026 13:15",
+    "Purchase of EUR 14.95 (QAR 58.73) with card ending 1234 at NS GROEP N.V. on 09/12/2026 12:32",
+    "Your account ***0008 has been credited with QAR 18,500.00 SALARY on 01/12/2026"]) + "\n")
+expected["forwarded.txt"] = [["2026-12-12", 23.00, "D", "pi coffee", "09:41"], ["2026-12-12", 12.00, "D", "karak", "10:05"],
+    ["2026-12-12", 12.00, "D", "karak", "16:30"], ["2026-12-11", 150.00, "D", "woqod", "13:15"], ["2026-12-09", 58.73, "D", "groep", "12:32"],
+    ["2026-12-01", 18500.00, "C", "", ""]]
 json.dump(expected, open(os.path.join(HERE, "expected.json"), "w"), ensure_ascii=False, indent=0)
 print("sms ok")

@@ -114,20 +114,41 @@ enum MessageShots {
             if let st = stamps[i] { flush(); stampNow = st; fresh = true; continue }
             if let last = current.last {
                 let gap = last.box.minY - l.box.maxY
-                let sameEdge = abs(last.box.minX - l.box.minX) < 0.05 || abs(last.box.maxX - l.box.maxX) < 0.05
-                if gap > lh * 0.75 || !sameEdge { flush() }
+                // same bubble: close below, and in the same column (an Arabic line over an English one in one bubble
+                // starts and ends elsewhere but still sits over it)
+                let overlap = min(last.box.maxX, l.box.maxX) - max(last.box.minX, l.box.minX)
+                let sameColumn = abs(last.box.minX - l.box.minX) < 0.05 || abs(last.box.maxX - l.box.maxX) < 0.05
+                    || overlap > 0.6 * min(last.box.width, l.box.width)
+                if gap > lh * 0.75 || !sameColumn { flush() }
             }
             current.append(l)
         }
         flush()
 
+        // bubble texts → messages; the Arabic and English halves of one message (one bubble, or two bubbles
+        // one right under the other) become one transaction
+        struct Item { var p: ParsedSMS; var raw: String; var bubble: Int; var k: Int }
+        var items: [Item] = []
+        for (bi, b) in bubbles.enumerated() {
+            let text = b.lines.map(\.text).joined(separator: "\n")
+            for (k, item) in Ledger.parseMany(text).enumerated() {
+                if let last = items.last, last.bubble == bi - 1, k == 0, bubbles[bi].stamp == bubbles[last.bubble].stamp,
+                   !bubbles[bi].firstAfterStamp || bubbles[bi].stamp == nil,
+                   SMSParser.sameBilingual(last.p, last.raw, item.0, item.1) {
+                    let m = SMSParser.mergeBilingual((last.p, last.raw), item)
+                    items[items.count - 1].p = m.0; items[items.count - 1].raw = m.1
+                    continue
+                }
+                items.append(Item(p: item.0, raw: item.1, bubble: bi, k: k))
+            }
+        }
+
         var rows: [ImportRow] = []
         let firstStamp = bubbles.compactMap(\.stamp).first
-        for b in bubbles {
-            let text = b.lines.map(\.text).joined(separator: " ")
-            let found = Ledger.parseMany(text)
-            for (k, item) in found.enumerated() {
-                let (p, raw) = item
+        for it in items {
+            let b = bubbles[it.bubble], k = it.k
+            do {
+                let (p, raw) = (it.p, it.raw)
                 var date = p.date, hasTime = p.hasTime, guessed = false
                 if date == nil {
                     if let st = b.stamp {

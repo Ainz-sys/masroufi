@@ -332,19 +332,94 @@ enum SMSParser {
     }
 
     /// Splits pasted text that may contain several messages.
-    static func splitMessages(_ text: String) -> [String] {
+    static func splitMessages(_ text: String) -> [String] { splitMessagesIndexed(text).map(\.0) }
+
+    /// Each message with the number of the block (between blank lines) it came from.
+    /// Messages forwarded together from the Messages app arrive one per line, not between blank lines:
+    /// a block holding several amounts is also cut where its lines start again the way its first line starts,
+    /// or else at each line that brings a new amount.
+    static func splitMessagesIndexed(_ text: String) -> [(String, Int)] {
         let chunks = blankLineRE.replace(text, with: "\u{1E}").components(separatedBy: "\u{1E}")
-        var out: [String] = []
-        for c in chunks {
-            let ns = c as NSString
-            var prev = 0
-            for st in splitRE.all(c).map({ $0.range.location }) where st > prev {
-                out.append(ns.substring(with: NSRange(location: prev, length: st - prev)))
-                prev = st
+        var out: [(String, Int)] = []
+        for (ci, c) in chunks.enumerated() {
+            for block in splitByLines(c) {
+                let ns = block as NSString
+                var prev = 0
+                for st in splitRE.all(block).map({ $0.range.location }) where st > prev {
+                    out.append((ns.substring(with: NSRange(location: prev, length: st - prev)), ci))
+                    prev = st
+                }
+                out.append((ns.substring(from: prev), ci))
             }
-            out.append(ns.substring(from: prev))
         }
-        return out.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { $0.count > 12 }
+        return out.map { ($0.0.trimmingCharacters(in: .whitespacesAndNewlines), $0.1) }.filter { $0.0.count > 12 }
+    }
+
+    /// How many money amounts in a text are the transaction's (not a balance or a limit).
+    static func txAmountCount(_ s: String) -> Int {
+        let n = normalize(s), ns = n as NSString
+        return pairRE.all(n).filter { m in
+            let start = max(0, m.range.location - 32)
+            let before = ns.substring(with: NSRange(location: start, length: m.range.location - start))
+            return !balBeforeRE.test(before) && !limitBeforeRE.test(before)
+        }.count
+    }
+
+    static func splitByLines(_ chunk: String) -> [String] {
+        let lines = chunk.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard lines.count > 1, txAmountCount(chunk) > 1 else { return [chunk] }
+        func firstWord(_ l: String) -> String { String(l.split(separator: " ").first ?? "").lowercased() }
+        // a piece only counts as a message of its own with an amount and a word saying money went out or came in
+        // ("Amount: EUR 14.95" over "Amount in QAR: 58.73" is one message, not two)
+        func standalone(_ t: String) -> Bool {
+            let n = normalize(t)
+            return txAmountCount(t) >= 1 && (debitRE.test(n) || creditRE.test(n))
+        }
+        // 1. every message starts like the first one ("QIB:", "Dear Customer", "تم ...")
+        let head = firstWord(lines[0])
+        if head.count >= 2 {
+            var parts: [[String]] = []
+            for l in lines { if firstWord(l) == head || parts.isEmpty { parts.append([l]) } else { parts[parts.count - 1].append(l) } }
+            if parts.count > 1, parts.allSatisfy({ standalone($0.joined(separator: " ")) }) {
+                return parts.map { $0.joined(separator: "\n") }
+            }
+        }
+        // 2. one message per line
+        if lines.allSatisfy(standalone) { return lines }
+        return [chunk]
+    }
+
+    static func isArabicText(_ s: String) -> Bool {
+        var ar = 0, la = 0
+        for u in s.unicodeScalars {
+            if (0x0621...0x064A).contains(u.value) { ar += 1 } else if (u.value >= 0x41 && u.value <= 0x5A) || (u.value >= 0x61 && u.value <= 0x7A) { la += 1 }
+        }
+        return ar > la
+    }
+
+    /// The Arabic and the English half of one bilingual message: same money, one in each language, not days apart.
+    static func sameBilingual(_ a: ParsedSMS, _ ra: String, _ b: ParsedSMS, _ rb: String) -> Bool {
+        guard a.kind == b.kind, a.currency == b.currency, abs(a.amount - b.amount) < 0.005, isArabicText(ra) != isArabicText(rb) else { return false }
+        if let da = a.date, let db = b.date, !Calendar.current.isDate(da, inSameDayAs: db) { return false }
+        return true
+    }
+
+    /// One transaction from both halves: the details either half has, the full text of both.
+    static func mergeBilingual(_ x: (ParsedSMS, String), _ y: (ParsedSMS, String)) -> (ParsedSMS, String) {
+        let (a, ra) = x, (b, rb) = y
+        // the half that names the shop (the English one when both do: it carries the card's own spelling)
+        let pickA = a.merchant.isEmpty ? false : (b.merchant.isEmpty ? true : !isArabicText(ra))
+        var p = pickA ? a : b
+        let other = pickA ? b : a
+        if p.date == nil || (!p.hasTime && other.hasTime && other.date != nil) { p.date = other.date ?? p.date; p.hasTime = other.hasTime }
+        if p.card.isEmpty { p.card = other.card }
+        if p.account.isEmpty { p.account = other.account }
+        if p.balance == nil { p.balance = other.balance }
+        if p.bank.isEmpty { p.bank = other.bank }
+        let raw = ra.trimmingCharacters(in: .whitespacesAndNewlines) + "\n" + rb.trimmingCharacters(in: .whitespacesAndNewlines)
+        p.normalized = normalize(raw)
+        p.marks = parse(raw)?.marks ?? []
+        return (p, raw)
     }
 
     // MARK: Categories

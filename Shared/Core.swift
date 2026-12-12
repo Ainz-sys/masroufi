@@ -369,6 +369,7 @@ struct AppData: Codable {
     var planned: [PlannedExpense] = []
     /// A budget for one or more merchants together ("Talabat + Snoonu").
     var merchantBudgets: [MerchantBudget] = []
+    var rev: Int = 0                   // goes up with every save, so an older copy never wins over a newer one
 
     /// The automation counts as on once it has run, or once the person confirmed they set it up.
     var autoOn: Bool { lastAuto != nil || lastAutoRun != nil || autoConfirmed != nil }
@@ -401,6 +402,7 @@ struct AppData: Codable {
         weeklySent = try c.decodeIfPresent(String.self, forKey: .weeklySent)
         planned = try c.decodeIfPresent([PlannedExpense].self, forKey: .planned) ?? []
         merchantBudgets = try c.decodeIfPresent([MerchantBudget].self, forKey: .merchantBudgets) ?? []
+        rev = try c.decodeIfPresent(Int.self, forKey: .rev) ?? 0
     }
 
     func category(_ id: String) -> Category {
@@ -419,17 +421,29 @@ enum Persistence {
         return base.appendingPathComponent("masroufi.json")
     }
 
+    static var decoder: JSONDecoder {
+        let d = JSONDecoder()
+        d.nonConformingFloatDecodingStrategy = .convertFromString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+        return d
+    }
+
     static func load() -> AppData {
         guard let data = try? Data(contentsOf: fileURL) else { return AppData() }
-        if let d = try? JSONDecoder().decode(AppData.self, from: data) { return d }
+        if let d = try? decoder.decode(AppData.self, from: data) { return d }
         // Keep the unreadable file instead of overwriting it.
         try? data.write(to: fileURL.deletingLastPathComponent().appendingPathComponent("masroufi-unreadable-\(Int(Date().timeIntervalSince1970)).json"))
         return AppData()
     }
 
-    static func save(_ d: AppData) {
-        guard let data = try? JSONEncoder().encode(d) else { return }
-        try? data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    /// Writes the data; false when it couldn't (the caller keeps its copy and tries again on the next change).
+    @discardableResult
+    static func save(_ d: AppData) -> Bool {
+        let e = JSONEncoder()
+        // a stray NaN or infinity must never stop the whole file from being written
+        e.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+        guard let data = try? e.encode(d) else { return false }
+        do { try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); return true }
+        catch { return false }
     }
 }
 
@@ -606,11 +620,20 @@ enum Ledger {
 
     static func parseMany(_ text: String) -> [(ParsedSMS, String)] {
         var seen = Set<String>()
-        return SMSParser.splitMessages(text).compactMap { (m: String) -> (ParsedSMS, String)? in
-            guard !seen.contains(m), let p = SMSParser.parse(m) else { return nil }
+        var out: [(ParsedSMS, String)] = []
+        var lastBlock = -1
+        for (m, block) in SMSParser.splitMessagesIndexed(text) {
+            guard !seen.contains(m), let p = SMSParser.parse(m) else { continue }
             seen.insert(m)
-            return (p, m)
+            // the Arabic and English halves of one bilingual message are one transaction
+            if block == lastBlock, let last = out.last, SMSParser.sameBilingual(last.0, last.1, p, m) {
+                out[out.count - 1] = SMSParser.mergeBilingual(last, (p, m))
+                continue
+            }
+            out.append((p, m))
+            lastBlock = block
         }
+        return out
     }
 
     /// 80% / 100% of the monthly budget, and of each category's monthly budget. Each alert fires once per budget month.

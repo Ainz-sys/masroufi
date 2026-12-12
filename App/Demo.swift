@@ -196,6 +196,18 @@ enum Demo {
                 out += rowsDump(r)
             } catch { out += "ERROR \(error)\n" }
         }
+        // pasted text (messages forwarded together from the Messages app)
+        let pasteDir = dir.appendingPathComponent("paste")
+        for f in ((try? fm.contentsOfDirectory(atPath: pasteDir.path)) ?? []).sorted() {
+            guard let text = try? String(contentsOf: pasteDir.appendingPathComponent(f), encoding: .utf8) else { continue }
+            out += "## \(f)\n"
+            let found = Ledger.parseMany(text)
+            out += "RESULT kind=paste rows=\(found.count)\n"
+            for (p, raw) in found {
+                let tx = Ledger.transaction(from: p, raw: raw, data: AppData(), now: Date(), live: false)
+                out += "ROW|\(df.string(from: tx.date))|\(tx.noTime ? 0 : 1)|\(tx.kind == .credit ? "C" : "D")|\(String(format: "%.2f", tx.amountHome))|\(tx.currency) \(String(format: "%.2f", tx.amount))|\(tx.merchant)|\(raw.replacingOccurrences(of: "\n", with: " / "))|-|-|\(tx.card)|inc=1\n"
+            }
+        }
         out += "DONE\n"
         try? out.write(to: dump, atomically: true, encoding: .utf8)
         return first
