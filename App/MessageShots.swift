@@ -150,6 +150,29 @@ enum MessageShots {
         return t.isEmpty ? nil : t
     }
 
+    /// A bubble with Arabic in it, read again on its own and twice as large: on the whole screen the Arabic reader
+    /// sometimes takes a bubble's three lines for one and garbles them.
+    static func rereadBubble(_ region: CGRect, in cg: CGImage) async -> [Line]? {
+        let W = CGFloat(cg.width), H = CGFloat(cg.height)
+        let rect = CGRect(x: region.minX * W, y: (1 - region.maxY) * H, width: region.width * W, height: region.height * H)
+            .insetBy(dx: -8, dy: -8).intersection(CGRect(x: 0, y: 0, width: W, height: H)).integral
+        guard rect.width > 10, rect.height > 10, let crop = cg.cropping(to: rect) else { return nil }
+        let size = CGSize(width: rect.width * 2, height: rect.height * 2)
+        let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1
+        let big = UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
+            ctx.cgContext.interpolationQuality = .high
+            UIImage(cgImage: crop).draw(in: CGRect(origin: .zero, size: size))
+        }
+        let cells = await OCR.cells(big)
+        guard !cells.isEmpty else { return nil }
+        return cells.map { c in
+            let b = c.box
+            let minY = 1 - (rect.maxY - b.minY * rect.height) / H, maxY = 1 - (rect.maxY - b.maxY * rect.height) / H
+            return Line(text: c.text, box: CGRect(x: (rect.minX + b.minX * rect.width) / W, y: minY,
+                                                  width: b.width * rect.width / W, height: maxY - minY))
+        }.sorted { $0.box.midY > $1.box.midY }
+    }
+
     static func read(_ data: Data, image: UIImage, cells: [OCRCell], existing: AppData) async -> ImportResult? {
         let ref = taken(data) ?? Date()
         // one line per piece of text the reader found (bubbles are found by shape, so lines needn't be glued across)
@@ -190,13 +213,17 @@ enum MessageShots {
                 switch e {
                 case .stamp(let d): stampNow = d; fresh = true
                 case .bubble(let r):
-                    let ls = owner.filter { $0.value == r }.map(\.key).sorted().map { lines[$0] }
+                    var ls = owner.filter { $0.value == r }.map(\.key).sorted().map { lines[$0] }
+                    let arabic = ls.contains { $0.text.unicodeScalars.contains { (0x0621...0x064A).contains($0.value) } }
+                    if arabic, let cg = image.cgImage, let again = await rereadBubble(regions[r], in: cg) { ls = again }
                     bubbles.append(Bubble(lines: ls, stamp: stampNow, firstAfterStamp: fresh))
                     fresh = false
                 }
             }
             if Demo.active {
-                debug = "regions=\(regions.count)\n" + lines.enumerated().map { i, l in
+                debug = "regions=\(regions.count)\n" + bubbles.enumerated().map { bi, b in
+                    "  bubble \(bi): " + b.lines.map(\.text).joined(separator: " / ")
+                }.joined(separator: "\n") + "\n" + lines.enumerated().map { i, l in
                     String(format: "  [%@] x%.2f-%.2f y%.2f-%.2f %@", stamps[i] != nil ? "T" : owner[i].map { "b\($0)" } ?? "-",
                            l.box.minX, l.box.maxX, l.box.minY, l.box.maxY, l.text)
                 }.joined(separator: "\n")
