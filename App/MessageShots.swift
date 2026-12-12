@@ -60,7 +60,29 @@ enum MessageShots {
     }
 
     /// Bubbles → transactions. nil when the picture has no bank message in it.
-    static func read(_ data: Data, cells: [OCRCell], existing: AppData) -> ImportResult? {
+    /// The small grey times are read again from a 3× enlargement: "٦:١٥" is easy to misread at that size.
+    static func reread(_ line: Line, in cg: CGImage) async -> String? {
+        let W = CGFloat(cg.width), H = CGFloat(cg.height)
+        let b = line.box
+        let pad = b.height * H * 0.6
+        let rect = CGRect(x: max(0, b.minX * W - pad * 2), y: max(0, (1 - b.maxY) * H - pad),
+                          width: min(W, b.width * W + pad * 4), height: min(H, b.height * H + pad * 2)).integral
+        guard rect.width > 4, rect.height > 4, let crop = cg.cropping(to: rect) else { return nil }
+        let scale: CGFloat = 3
+        let size = CGSize(width: rect.width * scale, height: rect.height * scale)
+        let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1
+        let big = UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
+            ctx.cgContext.interpolationQuality = .high
+            UIImage(cgImage: crop).draw(in: CGRect(origin: .zero, size: size))
+        }
+        guard let bcg = big.cgImage else { return nil }
+        let arabic = line.text.unicodeScalars.contains { (0x0621...0x064A).contains($0.value) || (0x0660...0x0669).contains($0.value) }
+        let cells = await OCR.cells(bcg, languages: arabic ? OCR.arabic : OCR.latin)
+        let t = cells.sorted { $0.box.minX < $1.box.minX }.map(\.text).joined(separator: " ")
+        return t.isEmpty ? nil : t
+    }
+
+    static func read(_ data: Data, image: UIImage, cells: [OCRCell], existing: AppData) async -> ImportResult? {
         let ref = taken(data) ?? Date()
         let lines = OCR.rows(cells).compactMap { row -> Line? in
             guard let first = row.first else { return nil }
@@ -69,6 +91,12 @@ enum MessageShots {
         let hs = lines.map(\.box.height).sorted()
         guard !hs.isEmpty else { return nil }
         let lh = hs[hs.count / 2]
+        // the times between bubbles, read again larger
+        var stamps: [Int: Date] = [:]
+        for (i, l) in lines.enumerated() where abs(l.box.midX - 0.5) < 0.13 && l.box.width < 0.62 && stamp(l.text, ref: ref) != nil {
+            if let cg = image.cgImage, let again = await reread(l, in: cg), let st = stamp(again, ref: ref) { stamps[i] = st }
+            else { stamps[i] = stamp(l.text, ref: ref) }
+        }
 
         // lines → bubbles: lines close together and starting (or, for Arabic, ending) at the same edge
         struct Bubble { var lines: [Line]; var stamp: Date?; var firstAfterStamp: Bool }
@@ -82,9 +110,8 @@ enum MessageShots {
             fresh = false
             current = []
         }
-        for l in lines {
-            let centered = abs(l.box.midX - 0.5) < 0.13 && l.box.width < 0.62
-            if centered, let st = stamp(l.text, ref: ref) { flush(); stampNow = st; fresh = true; continue }
+        for (i, l) in lines.enumerated() {
+            if let st = stamps[i] { flush(); stampNow = st; fresh = true; continue }
             if let last = current.last {
                 let gap = last.box.minY - l.box.maxY
                 let sameEdge = abs(last.box.minX - l.box.minX) < 0.05 || abs(last.box.maxX - l.box.maxX) < 0.05

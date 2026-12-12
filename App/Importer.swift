@@ -129,7 +129,7 @@ enum Importer {
                 Dedupe.mark(&res.rows, existing: existing.transactions, own: false)
                 return res
             }
-            if let res = MessageShots.read(data, cells: cells, existing: existing) { return res }
+            if let res = await MessageShots.read(data, image: img, cells: cells, existing: existing) { return res }
             throw ImportFailure.noTable
         }
         if data.starts(with: [0x25, 0x50, 0x44, 0x46]) || lower.hasSuffix(".pdf") {          // %PDF
