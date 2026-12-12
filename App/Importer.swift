@@ -224,17 +224,26 @@ enum Statement {
         return nil
     }
 
-    struct Header { var cols: [(Role, CGFloat)]; var amountX: CGFloat? }
+    struct Col { var role: Role; var mid: CGFloat; var lo: CGFloat; var hi: CGFloat }
+    struct Header { var cols: [Col]; var amountX: CGFloat? }
 
     static func header(_ line: [TCell]) -> Header? {
-        var cols: [(Role, CGFloat)] = []
+        var found: [(Role, TCell)] = []
         var amountCandidates: [(CGFloat, String)] = []
         for c in line {
             guard let r = role(c.text) else { continue }
             if r == .amount { amountCandidates.append((c.midX, Importer.fold(c.text))) }
-            cols.append((r, c.midX))
+            found.append((r, c))
         }
-        let roles = Set(cols.map(\.0))
+        found.sort { $0.1.minX < $1.1.minX }
+        // each column reaches halfway to its neighbours' titles
+        var cols: [Col] = []
+        for (i, f) in found.enumerated() {
+            let lo = i == 0 ? -CGFloat.greatestFiniteMagnitude : (found[i - 1].1.maxX + f.1.minX) / 2
+            let hi = i == found.count - 1 ? CGFloat.greatestFiniteMagnitude : (f.1.maxX + found[i + 1].1.minX) / 2
+            cols.append(Col(role: f.0, mid: f.1.midX, lo: lo, hi: hi))
+        }
+        let roles = Set(cols.map(\.role))
         guard roles.contains(.date) || roles.contains(.postDate),
               roles.contains(.debit) || roles.contains(.credit) || roles.contains(.amount),
               roles.count >= 3 || (roles.contains(.desc) && roles.count >= 2) else { return nil }
@@ -243,17 +252,23 @@ enum Statement {
         return Header(cols: cols, amountX: preferred?.0 ?? amountCandidates.last?.0)
     }
 
-    /// The role of a cell under a header: the column whose centre is nearest.
+    /// The role of a cell under a header: the column it overlaps most (or whose centre is nearest).
     static func assign(_ c: TCell, _ h: Header) -> Role {
-        guard let best = h.cols.min(by: { a, b in abs(a.1 - c.midX) < abs(b.1 - c.midX) }) else { return .other }
+        var best: Col? = nil, most: CGFloat = 0
+        for col in h.cols {
+            let ov = min(col.hi, c.maxX) - max(col.lo, c.minX)
+            if ov > most { most = ov; best = col }
+        }
+        if best == nil { best = h.cols.min(by: { a, b in abs(a.mid - c.midX) < abs(b.mid - c.midX) }) }
+        guard let col = best else { return .other }
         // several amount columns: only the billed (riyal) one counts
-        if best.0 == .amount, let ax = h.amountX, abs(best.1 - ax) > 0.001 { return .other }
-        return best.0
+        if col.role == .amount, let ax = h.amountX, abs(col.mid - ax) > 0.001 { return .other }
+        return col.role
     }
 
     // MARK: values
 
-    static let moneyRE = try! NSRegularExpression(pattern: #"^\(?\s*(?:qar|qr|ر\.?\s?ق\.?)?\s*([-+−]?)\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,3})?)\s*([-−])?\s*(cr|dr|db|c|d)?\.?\s*\)?\s*(?:qar|qr)?$"#, options: [.caseInsensitive])
+    static let moneyRE = try! NSRegularExpression(pattern: #"^\(?\s*(?:qar|qr|ر\.?\s?ق\.?)?\s*([-+−]?)\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,12})?)\s*([-−])?\s*(cr|dr|db|c|d)?\.?\s*\)?\s*(?:qar|qr)?$"#, options: [.caseInsensitive])
 
     /// "1,234.50", "-45.00", "(45.00)", "45.00 CR", "QAR 12.00", "45.00-"
     static func money(_ raw: String) -> (value: Double, negative: Bool, marker: String?)? {
@@ -261,7 +276,8 @@ enum Statement {
         let ns = s as NSString
         guard !s.isEmpty, let m = moneyRE.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)) else { return nil }
         func g(_ i: Int) -> String { m.range(at: i).location == NSNotFound ? "" : ns.substring(with: m.range(at: i)) }
-        guard let v = Double(g(2).replacingOccurrences(of: ",", with: "")) else { return nil }
+        guard let raw = Double(g(2).replacingOccurrences(of: ",", with: "")) else { return nil }
+        let v = (raw * 1000).rounded() / 1000          // Excel writes 24192.760000000002
         let neg = !g(1).isEmpty && g(1) != "+" || !g(3).isEmpty || (s.hasPrefix("(") && s.hasSuffix(")"))
         let mk = g(4).lowercased()
         return (v, neg, mk.isEmpty ? nil : (mk.hasPrefix("c") ? "cr" : "dr"))
@@ -305,6 +321,7 @@ enum Statement {
     struct Draft {
         var date: Date; var hasTime: Bool; var desc: [String]; var debit: Double?; var credit: Double?; var amount: (Double, Bool, String?)?; var balance: Double?
         var y: CGFloat = 0; var page: Int = -1
+        var orig: (String, Double)? = nil     // "EUR 79.95" in an original-amount column
     }
 
     static func parse(_ lines: [[TCell]], text: String, existing d: AppData) -> ImportResult? {
@@ -339,19 +356,20 @@ enum Statement {
             var desc: [String] = []
             var debit: Double? = nil, credit: Double? = nil, balance: Double? = nil
             var amount: (Double, Bool, String?)? = nil
+            var orig: (String, Double)? = nil
             for c in line {
                 let r = assign(c, h)
                 switch r {
                 case .date:
                     if dateCell == nil, let dt = date(c.text, dayFirst: dayFirst) { dateCell = dt } else { desc.append(c.text) }
                 case .postDate:
-                    if dateCell == nil, let dt = date(c.text, dayFirst: dayFirst), !h.cols.contains(where: { $0.0 == .date }) { dateCell = dt }
+                    if dateCell == nil, let dt = date(c.text, dayFirst: dayFirst), !h.cols.contains(where: { $0.role == .date }) { dateCell = dt }
                 case .debit: if let m = money(c.text) { debit = m.value } else { desc.append(c.text) }
                 case .credit: if let m = money(c.text) { credit = m.value } else { desc.append(c.text) }
                 case .amount: if let m = money(c.text) { amount = (m.value, m.negative, m.marker) } else { desc.append(c.text) }
                 case .balance: if let m = money(c.text) { balance = m.negative || m.marker == "dr" ? -m.value : m.value }
                 case .desc: desc.append(c.text)
-                case .other: break
+                case .other: if let f = foreign(in: c.text) { orig = f }
                 }
             }
             let descText = desc.joined(separator: " ")
@@ -360,6 +378,7 @@ enum Statement {
                 if Statement.skipWords.contains(where: { Importer.fold(descText).contains($0) }) && debit == nil && credit == nil && amount == nil { continue }
                 var dr = Draft(date: dt.0, hasTime: dt.1, desc: desc, debit: debit, credit: credit, amount: amount, balance: balance)
                 dr.y = line.first?.y ?? 0; dr.page = line.first?.page ?? -1
+                dr.orig = orig
                 drafts.append(dr)
             } else if let last = drafts.last {
                 // only right under its transaction (not page headers, footers or page numbers further away)
@@ -427,7 +446,7 @@ enum Statement {
             row.balance = dr.balance
             row.balanceOK = ok
             row.card = card(in: descText)
-            if let f = foreign(in: descText) { row.currency = f.0; row.amount = f.1 }
+            if let f = dr.orig ?? foreign(in: descText) { row.currency = f.0; row.amount = f.1 }
             rows.append(row)
         }
         if !ascending { rows.reverse() }
@@ -541,7 +560,6 @@ enum Dedupe {
 // MARK: - PDF: rebuild the table from where each character sits
 
 enum PDFTable {
-    struct Word { var text: String; var rect: CGRect }
 
     static func lines(_ doc: PDFDocument) async -> (lines: [[TCell]], text: String, scanned: Bool) {
         var all: [[TCell]] = []
@@ -569,57 +587,108 @@ enum PDFTable {
         return (all, text, false)
     }
 
+    struct Glyph {
+        var ch: String; var rect: CGRect
+        var core: Bool { ch.unicodeScalars.first.map { CharacterSet.alphanumerics.contains($0) } ?? false }
+        var arabic: Bool { ch.unicodeScalars.contains { u in (0x0600...0x06FF).contains(u.value) || (0xFB50...0xFDFF).contains(u.value) || (0xFE70...0xFEFF).contains(u.value) } }
+    }
+
+    /// Set by the screenshot test to see how a page was read.
+    static var lastMode = ""
+
+    /// Every visible character with its box. `page.string` usually lines up with the character indexes;
+    /// when a spot check shows it doesn't, each character is asked for on its own (slower, always right).
+    static func glyphs(_ page: PDFPage) -> [Glyph] {
+        let n = page.numberOfCharacters
+        guard n > 0 else { return [] }
+        let ns = (page.string ?? "") as NSString
+        func blank(_ x: String) -> Bool { x.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        var aligned = ns.length == n
+        if aligned {
+            var i = 0
+            let step = max(1, n / 40)
+            while i < n {
+                let mine = ns.substring(with: NSRange(location: i, length: 1))
+                if let theirs = page.selection(for: NSRange(location: i, length: 1))?.string, !(blank(theirs) && blank(mine)), theirs != mine {
+                    aligned = false; break
+                }
+                i += step
+            }
+        }
+        lastMode = aligned ? "aligned" : "per-character"
+        var out: [Glyph] = []
+        out.reserveCapacity(n)
+        for i in 0..<n {
+            var ch = "", r = CGRect.null
+            if aligned {
+                let u = ns.character(at: i)
+                if (0xD800...0xDFFF).contains(u) { continue }
+                ch = ns.substring(with: NSRange(location: i, length: 1))
+                r = page.characterBounds(at: i)
+            } else if let sel = page.selection(for: NSRange(location: i, length: 1)), let t = sel.string {
+                ch = t; r = sel.bounds(for: page)
+            }
+            if blank(ch) || r.isNull || r.isEmpty || r.width <= 0 || r.height <= 0 || r.width > 200 { continue }
+            out.append(Glyph(ch: ch, rect: r))
+        }
+        return out
+    }
+
+    /// Characters → lines (by how much they overlap up and down, so commas and dots stay on their line)
+    /// → words and cells (by the gaps between them, measured against the line's own letter width).
     static func pageLines(_ page: PDFPage, _ s: String, index: Int) -> [[TCell]] {
-        let ns = s as NSString
-        var words: [Word] = []
-        var cur = ""
-        var rect = CGRect.null
-        func flush() {
-            if !cur.isEmpty && !rect.isNull { words.append(Word(text: cur, rect: rect)) }
-            cur = ""; rect = .null
-        }
-        var i = 0
-        while i < ns.length {
-            let r = ns.rangeOfComposedCharacterSequence(at: i)
-            let ch = ns.substring(with: r)
-            i = r.location + r.length
-            if ch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { flush(); continue }
-            let b = page.characterBounds(at: r.location)
-            if b.isEmpty || b.width <= 0 { cur += ch; continue }
-            if !rect.isNull {
-                let h = max(rect.height, b.height)
-                let sameLine = abs(b.midY - rect.midY) < h * 0.5
-                let gap = b.minX >= rect.maxX ? b.minX - rect.maxX : rect.minX - b.maxX
-                if !sameLine || gap > max(1.5, h * 0.3) { flush() }
+        let gs = glyphs(page)
+        guard !gs.isEmpty else { return [] }
+        struct Line { var lo: CGFloat; var hi: CGFloat; var hasCore: Bool; var g: [Glyph] }
+        var lines: [Line] = []
+        for g in gs.sorted(by: { $0.rect.midY > $1.rect.midY }) {
+            var placed = false
+            for k in stride(from: lines.count - 1, through: max(0, lines.count - 3), by: -1) {
+                let l = lines[k]
+                let overlap = min(l.hi, g.rect.maxY) - max(l.lo, g.rect.minY)
+                if overlap > min(l.hi - l.lo, g.rect.height) * 0.35 {
+                    lines[k].g.append(g)
+                    if g.core {
+                        if l.hasCore { lines[k].lo = min(l.lo, g.rect.minY); lines[k].hi = max(l.hi, g.rect.maxY) }
+                        else { lines[k].lo = g.rect.minY; lines[k].hi = g.rect.maxY; lines[k].hasCore = true }
+                    }
+                    placed = true
+                    break
+                }
             }
-            cur += ch
-            rect = rect.isNull ? b : rect.union(b)
+            if !placed { lines.append(Line(lo: g.rect.minY, hi: g.rect.maxY, hasCore: g.core, g: [g])) }
         }
-        flush()
-        guard !words.isEmpty else { return [] }
-        // lines: top to bottom
-        let sorted = words.sorted { $0.rect.midY > $1.rect.midY }
-        var lines: [[Word]] = []
-        for w in sorted {
-            if let ref = lines.last?.first, abs(ref.rect.midY - w.rect.midY) < min(ref.rect.height, w.rect.height) * 0.55 {
-                lines[lines.count - 1].append(w)
-            } else { lines.append([w]) }
-        }
-        // cells: words closer than about half a letter's height belong together
+        lines.sort { ($0.lo + $0.hi) > ($1.lo + $1.hi) }
+
         return lines.map { line in
-            let ws = line.sorted { $0.rect.minX < $1.rect.minX }
-            var cells: [[Word]] = []
-            for w in ws {
-                if let last = cells.last?.last, w.rect.minX - last.rect.maxX < max(3.5, min(w.rect.height, last.rect.height) * 0.6) {
-                    cells[cells.count - 1].append(w)
-                } else { cells.append([w]) }
+            // left to right; text drawn twice for bold comes out once
+            var ws: [Glyph] = []
+            for g in line.g.sorted(by: { $0.rect.minX < $1.rect.minX }) {
+                if let last = ws.last, last.ch == g.ch, abs(last.rect.minX - g.rect.minX) < max(0.6, g.rect.width * 0.3) { continue }
+                ws.append(g)
             }
-            return cells.map { group in
-                let rtl = group.contains { w in w.text.unicodeScalars.contains { u in (0x0600...0x06FF).contains(u.value) } }
-                let ordered: [Word] = rtl ? Array(group.reversed()) : group
-                let minX = group.map(\.rect.minX).min() ?? 0, maxX = group.map(\.rect.maxX).max() ?? 0
-                let y = group.map(\.rect.midY).reduce(0, +) / CGFloat(max(1, group.count))
-                return TCell(text: ordered.map(\.text).joined(separator: " "), minX: minX, maxX: maxX, y: y, page: index)
+            let widths = ws.filter(\.core).map(\.rect.width).sorted()
+            let charW = widths.isEmpty ? 4 : max(1.5, widths[widths.count / 2])
+            let wordGap = charW * 0.4, cellGap = max(charW * 1.6, 4.5)
+            var cells: [[[Glyph]]] = []
+            for g in ws {
+                if let lastG = cells.last?.last?.last {
+                    let gap = g.rect.minX - lastG.rect.maxX
+                    if gap > cellGap { cells.append([[g]]) }
+                    else if gap > wordGap { cells[cells.count - 1].append([g]) }
+                    else { cells[cells.count - 1][cells[cells.count - 1].count - 1].append(g) }
+                } else { cells.append([[g]]) }
+            }
+            let y = (line.lo + line.hi) / 2
+            return cells.map { words in
+                let rtl = words.contains { $0.contains(where: \.arabic) }
+                var texts = words.map { w -> String in
+                    let ordered = w.contains(where: \.arabic) ? Array(w.reversed()) : w
+                    return ordered.map(\.ch).joined().precomposedStringWithCompatibilityMapping
+                }
+                if rtl { texts.reverse() }
+                let all = words.flatMap { $0 }
+                return TCell(text: texts.joined(separator: " "), minX: all.map(\.rect.minX).min() ?? 0, maxX: all.map(\.rect.maxX).max() ?? 0, y: y, page: index)
             }
         }
     }

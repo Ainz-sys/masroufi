@@ -1,5 +1,6 @@
 import UIKit
 import Foundation
+import PDFKit
 
 /// Screenshot mode for the simulator (`-masroufiDemo <screen> -masroufiLang ar|en -masroufiBG wine|navy|graphite`).
 /// Uses sample data in memory and never touches the real data file.
@@ -133,6 +134,49 @@ enum Demo {
             line("VISA ****1234", "16,83", 540, f)
             line("Tel 914 55 12 34", "", 620, f)
         }
+    }
+
+    /// CI test: reads every sample statement copied into Documents/fixtures and writes what was understood to Documents/importdump.txt.
+    static func runImportTest() async -> ImportResult? {
+        let fm = FileManager.default
+        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
+        let dir = docs.appendingPathComponent("fixtures")
+        let files = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).sorted().filter { !$0.hasSuffix(".json") && !$0.hasSuffix(".py") }
+        let dump = docs.appendingPathComponent("importdump.txt")
+        let df = DateFormatter(); df.locale = Locale(identifier: "en_US_POSIX"); df.dateFormat = "yyyy-MM-dd HH:mm"
+        var out = "files=\(files.count)\n"
+        var first: ImportResult? = nil
+        for f in files {
+            guard let data = try? Data(contentsOf: dir.appendingPathComponent(f)) else { continue }
+            let t0 = Date()
+            out += "## \(f)\n"
+            if f.hasSuffix(".pdf"), let doc = PDFDocument(data: data) {
+                if doc.isLocked { _ = doc.unlock(withPassword: "1234") }
+                let r = await PDFTable.lines(doc)
+                out += "mode=\(PDFTable.lastMode) scanned=\(r.scanned) lines=\(r.lines.count) t=\(String(format: "%.2f", Date().timeIntervalSince(t0)))\n"
+                for l in r.lines.prefix(45) {
+                    out += "  p\(l.first?.page ?? -1) y\(Int(l.first?.y ?? 0)): " + l.map { "[\(Int($0.minX))-\(Int($0.maxX)) \($0.text)]" }.joined(separator: " ") + "\n"
+                }
+            }
+            do {
+                let t1 = Date()
+                var r: ImportResult
+                do { r = try await Importer.read(data, name: f, password: nil, existing: AppData()) }
+                catch ImportFailure.locked {
+                    out += "locked, trying the password\n"
+                    r = try await Importer.read(data, name: f, password: "1234", existing: AppData())
+                }
+                if first == nil { first = r }
+                out += "RESULT kind=\(r.kind) bank=\(r.bank) rows=\(r.rows.count) checked=\(r.checked)/\(r.checkable) scanned=\(r.scanned) t=\(String(format: "%.2f", Date().timeIntervalSince(t1)))\n"
+                for x in r.rows {
+                    out += "ROW|\(df.string(from: x.date))|\(x.hasTime ? 1 : 0)|\(x.kind == .credit ? "C" : "D")|\(String(format: "%.2f", x.amountHome))|\(x.currency) \(String(format: "%.2f", x.amount))|\(x.merchant)|\(x.raw)|\(x.balance.map { String(format: "%.2f", $0) } ?? "-")|\(x.balanceOK.map { $0 ? "ok" : "BAD" } ?? "-")|\(x.card)\n"
+                }
+            } catch { out += "ERROR \(error)\n" }
+            try? out.write(to: dump, atomically: true, encoding: .utf8)
+        }
+        out += "DONE\n"
+        try? out.write(to: dump, atomically: true, encoding: .utf8)
+        return first
     }
 
     static func data() -> AppData {
@@ -305,7 +349,7 @@ enum Demo {
         case "assistant": nav.sheet = .assistant
         case "story", "story2", "story3": nav.showReview = true
         case "add-eur": nav.sheet = .add(paste: false)
-        case "import", "import-pdf", "import-csv": nav.path = [.settings]; nav.sheet = .importFile
+        case "import", "import-pdf", "import-csv", "import-test": nav.path = [.settings]; nav.sheet = .importFile
         case "receipt-test": nav.sheet = .add(paste: false)
         case "settings-cur": nav.path = [.settings]
         case "add", "add-receipt": nav.sheet = .add(paste: false)

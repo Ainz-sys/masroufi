@@ -50,6 +50,10 @@ struct ImportSheet: View {
                 if let url = nav.importURL { nav.importURL = nil; load(url) }
                 if Demo.screen == "import-pdf" { fileName = "QNB_Statement_Dec2026.pdf"; fileData = Demo.statementPDF(); parse() }
                 if Demo.screen == "import-csv" { fileName = "masroufi.csv"; fileData = Demo.ownCSV(store.data).data(using: .utf8); parse() }
+                if Demo.screen == "import-test" {
+                    fileName = "fixtures"; stage = .reading
+                    Task { let r = await Demo.runImportTest(); result = r; stage = r == nil ? .failed : .preview }
+                }
             }
         }
     }
