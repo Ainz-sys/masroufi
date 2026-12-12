@@ -660,7 +660,7 @@ enum Statement {
 
     /// "APPLE.COM/BILL CORK IE" → "Apple.com Bill"; Arabic and mixed-case names are left as written.
     static let descriptorJunk: [(String, String)] = [
-        (#"[A-Z]{2}-\s?\d{6,}-\s?\d{3,}"#, " "),                                  // QA-000001040017-001000 (country + network reference)
+        (#"[A-Z]{2}-\s?\d{6,}(?:-\s?\d{0,6})?"#, " "),                             // QA-000001040017-001000 (country + network reference)
         (#"\b[A-Z]{2}\d{2}[A-Z]{4}\d{8,}\b"#, " "),                                // IBAN
         (#"(?i)registration[_ ]?id\s*\|?\s*\d*"#, " "), (#"(?i)client\s+ref\s*:?"#, " "),
         (#"(?i)channel\s+reference\s*:?\s*\S*"#, " "), (#"(?i)\breference\s*:\s*\S*"#, " "),
