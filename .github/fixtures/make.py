@@ -204,3 +204,56 @@ expected["10_arabic.csv"] = [[d, abs(a), "C" if a>0 else "D", desc.split()[-1]] 
 
 json.dump(expected, open(os.path.join(HERE,"expected.json"),"w"), ensure_ascii=False, indent=0)
 print("ok", sorted(expected))
+
+# Receipts: drawn like thermal-printer slips, slightly rotated and noisy like a phone photo
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+import random
+random.seed(7)
+mono = '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf'; monob = '/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf'
+sans = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'; sansb = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+def receipt(name, lines, width=560, rot=1.2):
+    # lines: (left, right, size, bold, center)
+    H = 60 + sum(int(l[2]*1.55) for l in lines)
+    im = Image.new('L', (width, H), 250); d = ImageDraw.Draw(im); y = 30
+    for left, right, size, bold, center in lines:
+        f = ImageFont.truetype((monob if bold else mono) if not any('؀' <= ch <= 'ۿ' for ch in left+right) else (sansb if bold else sans), size)
+        L, R = left, right      # Pillow with raqm shapes and orders Arabic itself
+        if center:
+            w = d.textlength(L, font=f); d.text(((width-w)/2, y), L, font=f, fill=25)
+        else:
+            d.text((28, y), L, font=f, fill=25)
+            if R: d.text((width-28-d.textlength(R, font=f), y), R, font=f, fill=25)
+        y += int(size*1.55)
+    bg = Image.new('L', (width+120, H+120), 120); bg.paste(im, (60, 60))
+    bg = bg.rotate(rot, resample=Image.BICUBIC, fillcolor=120, expand=False).filter(ImageFilter.GaussianBlur(0.6))
+    px = bg.load()
+    for _ in range(bg.width*bg.height//40):
+        x, yy = random.randrange(bg.width), random.randrange(bg.height); px[x, yy] = max(0, min(255, px[x, yy] + random.randint(-40, 40)))
+    bg.convert('RGB').save(os.path.join(HERE, name), quality=82)
+
+receipt("r1_carrefour.jpg", [("Carrefour","",44,True,True),("City Center Doha","",20,False,True),("Tel: 4483 3333","",18,False,True),
+    ("Date: 05/12/2026 18:42","",18,False,False),("Cashier 042  POS 7","",18,False,False),("Almarai Milk 2L","9.50",20,False,False),
+    ("Bread White","4.25",20,False,False),("Eggs 30pcs","21.00",20,False,False),("Chicken Breast 1kg","32.00",20,False,False),
+    ("Bananas","8.00",20,False,False),("Water 12x500ml","12.00",20,False,False),("Subtotal","86.75",20,False,False),
+    ("Discount","-5.00",20,False,False),("TOTAL QAR","81.75",26,True,False),("VISA **** 1234","81.75",20,False,False),
+    ("Change","0.00",20,False,False),("Items: 6","",18,False,False),("Thank you for shopping","",18,False,True)])
+receipt("r2_restaurant.jpg", [("AL MOURJAN","",40,True,True),("RESTAURANT","",28,True,True),("West Bay, Doha","",18,False,True),
+    ("Table 12   Guests 4","",18,False,False),("10-Dec-2026 21:15","",18,False,False),("Mixed Grill x2","190.00",20,False,False),
+    ("Hummus","28.00",20,False,False),("Fattoush","32.00",20,False,False),("Fresh Juice x4","100.00",20,False,False),
+    ("Kunafa","70.00",20,False,False),("Sub Total","420.00",20,False,False),("Service Charge 10%","42.00",20,False,False),
+    ("Grand Total QAR","462.00",26,True,False),("Paid by Card","462.00",20,False,False)], rot=-1.5)
+receipt("r3_arabic.jpg", [("مطعم الشام","",40,True,True),("الدوحة - السد","",20,False,True),("2026/12/08 13:05","",18,False,False),
+    ("شاورما دجاج","18.00",22,False,False),("فلافل","12.00",22,False,False),("عصير ليمون","15.00",22,False,False),("بطاطا","13.00",22,False,False),
+    ("الإجمالي","58.00",28,True,False),("مدفوع - بطاقة","58.00",22,False,False)], rot=0.8)
+receipt("r4_paris.jpg", [("BOULANGERIE PAUL","",34,True,True),("12 Rue de Rivoli 75004 Paris","",18,False,True),("08/12/2026 09:12","",18,False,False),
+    ("2 CROISSANT","3,80",20,False,False),("1 PAIN AU CHOCOLAT","2,10",20,False,False),("1 SANDWICH JAMBON","7,90",20,False,False),
+    ("2 CAFE CREME","9,60",20,False,False),("TOTAL EUR","23,40",26,True,False),("TVA 5,5%","1,22",18,False,False),
+    ("CB SANS CONTACT","23,40",20,False,False)], rot=-0.7)
+receipt("r5_ikea.jpg", [("IKEA","",48,True,True),("Doha Festival City","",20,False,True),("VAT No 300012345678","",16,False,True),
+    ("07.12.2026  16:20","",18,False,False),("MALM Bed frame","899.00",20,False,False),("LACK Side table","79.00",20,False,False),
+    ("KALLAX Shelf","271.00",20,False,False),("Total","1,249.00 QAR",26,True,False),("Mastercard ****8821","1,249.00",20,False,False)], rot=1.8)
+expected_receipts = {"r1_carrefour.jpg": [81.75, "Carrefour", "2026-12-05 18:42", None], "r2_restaurant.jpg": [462.00, "AL MOURJAN", "2026-12-10 21:15", None],
+    "r3_arabic.jpg": [58.00, "مطعم الشام", "2026-12-08 13:05", None], "r4_paris.jpg": [23.40, "BOULANGERIE PAUL", "2026-12-08 09:12", "EUR"],
+    "r5_ikea.jpg": [1249.00, "IKEA", "2026-12-07 16:20", "QAR"]}
+json.dump(expected_receipts, open(os.path.join(HERE,"expected_receipts.json"),"w"), ensure_ascii=False, indent=0)
+print("receipts ok")

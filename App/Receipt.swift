@@ -93,8 +93,8 @@ enum ReceiptReader {
         return v
     }
 
-    /// Prices in a piece of text, ignoring long reference numbers, phone numbers, times and dates.
-    static func prices(_ text: String) -> [Double] {
+    /// Prices in a piece of text, ignoring long reference numbers, phone numbers, times, dates and card numbers.
+    static func prices(_ text: String, decimalsOnly: Bool = false) -> [Double] {
         let s = SMSParser.normalize(text)
         let ns = s as NSString
         return priceRE.matches(in: s, range: NSRange(location: 0, length: ns.length)).compactMap { m in
@@ -104,7 +104,10 @@ enum ReceiptReader {
             let after = afterIdx < ns.length ? ns.substring(with: NSRange(location: afterIdx, length: 1)) : ""
             if before == ":" || after == ":" || after == "/" || before == "/" { return nil }      // 10:30, 12/12
             if after == "%" { return nil }
+            let back = ns.substring(with: NSRange(location: max(0, m.range.location - 2), length: min(2, m.range.location)))
+            if back.contains(where: { "*xX•#".contains($0) }) { return nil }                       // **** 1234
             let hasDecimals = raw.range(of: #"[.,][0-9]{2}$"#, options: .regularExpression) != nil
+            if decimalsOnly && !hasDecimals { return nil }
             if !hasDecimals && raw.count >= 5 { return nil }                                       // phone, receipt or card numbers
             return price(raw)
         }
@@ -137,24 +140,32 @@ enum ReceiptReader {
             let twice = scored.filter { $0.score >= 1 }.map(\.value)
             if let repeated = Dictionary(grouping: twice, by: { $0 }).filter({ $0.value.count >= 2 }).keys.max(), best.score < 5 { amount = repeated }
         }
-        let all = lines.flatMap { prices($0) }
+        // prices on lines that aren't phone, table, item-count or reference lines
+        let noPrice = ["tel", "phone", "fax", "vat no", "vat reg", "trn", "cr no", "invoice no", "receipt no", "bill no", "order no", "table", "guest",
+                       "items", "qty", "cashier", "terminal", "auth", "ref", "هاتف", "رقم", "طاولة"]
+        let priced = lines.indices.filter { i in !noPrice.contains { low(i).contains($0) } }
+        let decimals = priced.flatMap { prices(lines[$0], decimalsOnly: true) }
         if amount == nil {
-            amount = all.filter { $0 != $0.rounded() }.max() ?? all.max()
+            amount = decimals.max() ?? priced.flatMap { prices(lines[$0]) }.max()
         }
         // other amounts worth offering: totals first, then the largest prices
         var candidates: [Double] = []
-        for v in scored.sorted(by: { $0.score > $1.score }).map(\.value) + all.sorted(by: >) where !candidates.contains(v) && v != amount {
+        for v in scored.sorted(by: { $0.score > $1.score }).map(\.value) + decimals.sorted(by: >) where !candidates.contains(v) && v != amount && v > 0 {
             candidates.append(v)
             if candidates.count == 4 { break }
         }
         // shop: the biggest text near the top that has real letters
-        let skipName = ["receipt", "invoice", "فاتورة", "ايصال", "إيصال", "welcome", "tel", "phone", "cr no", "vat", "tax", "www", "http", "date", "time"]
-        let top = rows.prefix(8).filter { row in
+        let skipName = ["receipt", "invoice", "فاتورة", "ايصال", "إيصال", "welcome", "tel", "phone", "cr no", "vat", "tax", "www", "http", "date", "time",
+                        "مرحبا", "اهلا", "أهلا"]
+        let top = rows.prefix(6).filter { row in
             let t = row.map(\.text).joined(separator: " ")
             let letters = t.filter(\.isLetter).count
-            return letters >= 3 && letters * 2 >= t.count && !skipName.contains { t.lowercased().contains($0) }
+            return letters >= 3 && letters * 2 >= t.count && !t.contains(":") && !skipName.contains { t.lowercased().contains($0) }
         }
-        let merchantRow = top.max { a, b in (a.map(\.box.height).max() ?? 0) < (b.map(\.box.height).max() ?? 0) } ?? top.first
+        func height(_ r: [OCRCell]) -> CGFloat { r.map(\.box.height).max() ?? 0 }
+        let tallest = top.map(height).max() ?? 0
+        // the name is the big print at the top: the first line that's (nearly) as tall as the tallest
+        let merchantRow = top.first { height($0) >= tallest * 0.8 } ?? top.first
         let merchant = merchantRow.map { $0.map(\.text).joined(separator: " ") } ?? ""
         // date (and time) in any common format
         var date: Date? = nil, hasTime = false

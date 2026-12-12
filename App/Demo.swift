@@ -150,6 +150,17 @@ enum Demo {
             guard let data = try? Data(contentsOf: dir.appendingPathComponent(f)) else { continue }
             let t0 = Date()
             out += "## \(f)\n"
+            if f.hasSuffix(".jpg") || f.hasSuffix(".png") {          // receipts
+                guard let img = UIImage(data: data) else { out += "ERROR image\n"; continue }
+                let cells = await OCR.cells(img)
+                for row in OCR.rows(cells) {
+                    out += "  h\(Int((row.map(\.box.height).max() ?? 0) * 1000)): " + row.map { "[\($0.text)]" }.joined(separator: " ") + "\n"
+                }
+                let r = ReceiptReader.parse(rows: OCR.rows(cells))
+                out += "RECEIPT|\(r.amount.map { String(format: "%.2f", $0) } ?? "-")|\(r.merchant)|\(r.date.map { df.string(from: $0) } ?? "-")|\(r.hasTime ? 1 : 0)|\(r.currency ?? "-")|\(r.candidates.map { String(format: "%.2f", $0) }.joined(separator: ","))|t=\(String(format: "%.2f", Date().timeIntervalSince(t0)))\n"
+                try? out.write(to: dump, atomically: true, encoding: .utf8)
+                continue
+            }
             if f.hasSuffix(".pdf"), let doc = PDFDocument(data: data) {
                 if doc.isLocked { _ = doc.unlock(withPassword: "1234") }
                 let r = await PDFTable.lines(doc)
