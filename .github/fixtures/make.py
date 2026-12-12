@@ -323,3 +323,58 @@ img.save(os.path.join(HERE, "12_qib_screenshot.png"))
 expected["12_qib_screenshot.png"] = expected["11_qib_real.pdf"][6:]
 json.dump(expected, open(os.path.join(HERE, "expected.json"), "w"), ensure_ascii=False, indent=0)
 print("qib ok")
+
+# Messages screenshots (iPhone, 1179 wide): bank SMS bubbles under the times Messages prints between them
+os.makedirs(os.path.join(HERE, "batch"), exist_ok=True)
+def exif_bytes(when):
+    ex = Image.Exif(); ex[0x8769] = {0x9003: when}; ex[0x0132] = when
+    return ex.tobytes()
+def messages_shot(path, items, when, dark=False, rtl=False, contact="QIB"):
+    W = 1179
+    bg, bubble, ink, grey = ((0, 0, 0), (38, 38, 41), (245, 245, 247), (142, 142, 147)) if dark else ((255, 255, 255), (233, 233, 235), (0, 0, 0), (128, 128, 133))
+    fsz = 51; f = ImageFont.truetype(sans, fsz); fs = ImageFont.truetype(sans, 34); fsb = ImageFont.truetype(sansb, 34)
+    im = Image.new('RGB', (W, 2556), bg); d = ImageDraw.Draw(im)
+    d.text((90, 50), "9:41", font=ImageFont.truetype(sansb, 50), fill=ink)
+    d.ellipse((W/2-55, 170, W/2+55, 280), fill=(160, 160, 168)); tw = d.textlength(contact, font=fs); d.text(((W-tw)/2, 295), contact, font=fs, fill=ink)
+    y = 400; maxw = int(W*0.68)
+    for kind, text in items:
+        if kind == "stamp":
+            y += 28; tw = d.textlength(text, font=fs); d.text(((W-tw)/2, y), text, font=fs, fill=grey); y += 70; continue
+        words = text.split(" "); lines = []; cur = ""
+        for w in words:
+            t = (cur + " " + w).strip()
+            if d.textlength(t, font=f) > maxw - 60 and cur: lines.append(cur); cur = w
+            else: cur = t
+        lines.append(cur)
+        bw = max(d.textlength(l, font=f) for l in lines) + 60; bh = len(lines)*int(fsz*1.27) + 34
+        x0 = W - 40 - bw if rtl else 40
+        d.rounded_rectangle((x0, y, x0+bw, y+bh), radius=48, fill=bubble)
+        for k, l in enumerate(lines):
+            lx = x0 + bw - 30 - d.textlength(l, font=f) if rtl else x0 + 30
+            d.text((lx, y + 17 + k*int(fsz*1.27)), l, font=f, fill=ink)
+        y += bh + 14
+    d.rounded_rectangle((40, 2380, W-40, 2470), radius=45, outline=grey, width=3); d.text((90, 2400), "Text Message", font=fs, fill=grey)
+    im.save(path, quality=88, exif=exif_bytes(when))
+
+sms = {
+    "snoonu": "Purchase of QAR 64.00 at SNOONU DOHA using card ***5 on 10/12/2026 20:01",
+    "karak": "Debit card ***5 used for QAR 12.00 at KARAK HOUSE",
+    "otp": "Your OTP for the online purchase is 482913. Do not share it with anyone.",
+    "woqod": "Debit card ***5 used for QAR 150.00 at WOQOD AL DAYEEN PS",
+    "pi": "Debit card ***5 used for QAR 23.00 at PI COFFEE QATAR",
+    "talabat": "CBQ: Purchase of QAR 45.50 with Card ending 1234 at TALABAT on 12-Dec-2026 14:05",
+    "salary": "Your account ***0008 has been credited with QAR 18,500.00 SALARY",
+}
+messages_shot(os.path.join(HERE, "batch", "sms_1.jpg"), [("stamp", "Thu, 10 Dec at 8:02 PM"), ("msg", sms["snoonu"]), ("msg", sms["karak"]),
+    ("stamp", "Yesterday 1:15 PM"), ("msg", sms["otp"]), ("msg", sms["woqod"]), ("stamp", "Today 9:41 AM"), ("msg", sms["pi"])], "2026:12:12 18:30:00")
+messages_shot(os.path.join(HERE, "batch", "sms_2.jpg"), [("msg", sms["woqod"]), ("stamp", "Today 9:41 AM"), ("msg", sms["pi"]),
+    ("stamp", "Today 2:05 PM"), ("msg", sms["talabat"]), ("stamp", "Today 4:30 PM"), ("msg", sms["salary"])], "2026:12:12 18:31:00", dark=True)
+messages_shot(os.path.join(HERE, "15_sms_ar.jpg"), [
+    ("stamp", "الخميس ٧:٤١ م"), ("msg", "تم خصم مبلغ 92.25 ر.ق من بطاقتك المنتهية بـ 1234 لدى لولو هايبرماركت بتاريخ 9 ديسمبر 2026 الساعة 7:40 م"),
+    ("stamp", "أمس ١٠:٠٥ ص"), ("msg", "تم خصم مبلغ 35.00 ر.ق من بطاقتك المنتهية بـ 1234 لدى كافيه الشام"),
+    ("stamp", "اليوم ٦:١٥ م"), ("msg", "تم خصم مبلغ 210.00 ر.ق من بطاقتك المنتهية بـ 1234 لدى طلبات")], "2026:12:12 20:00:00", dark=True, rtl=True, contact="QNB")
+expected["batch"] = [["2026-12-10", 64.00, "D", "snoonu", "20:01"], ["2026-12-10", 12.00, "D", "karak", ""], ["2026-12-11", 150.00, "D", "woqod", ""],
+                     ["2026-12-12", 23.00, "D", "pi coffee", "09:41"], ["2026-12-12", 45.50, "D", "talabat", "14:05"], ["2026-12-12", 18500.00, "C", "", "16:30"]]
+expected["15_sms_ar.jpg"] = [["2026-12-09", 92.25, "D", "لولو", "19:40"], ["2026-12-11", 35.00, "D", "الشام", "10:05"], ["2026-12-12", 210.00, "D", "طلبات", "18:15"]]
+json.dump(expected, open(os.path.join(HERE, "expected.json"), "w"), ensure_ascii=False, indent=0)
+print("sms ok")

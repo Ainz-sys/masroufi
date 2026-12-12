@@ -745,7 +745,7 @@ struct AddSheet: View {
             PastePreview(text: pasted, undated: undatedDay)
             Button { nav.sheet = .importFile } label: {   // a whole statement instead of single messages
                 HStack(spacing: 10) {
-                    Image(systemName: "building.columns").font(.system(size: 16, weight: .semibold))
+                    Image(systemName: "photo.on.rectangle.angled").font(.system(size: 16, weight: .semibold))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(store.t("importStmtLink")).font(.alx(15, .semibold))
                         Text(store.t("importStmtLinkP")).font(.alx(12.5)).foregroundStyle(p.label2)

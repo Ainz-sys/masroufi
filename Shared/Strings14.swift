@@ -171,8 +171,11 @@ extension L10n {
         "nothingNew": ("كلها موجودة أصلاً", "All already in"), "addN2": ("أضف {n} عملية", "Add {n} transactions"),
         "imported": ("انضافت {n} عملية ✓", "{n} transactions added ✓"), "alreadyIn": ("موجودة", "Already in"),
         "statementSrc": ("كشف حساب", "Statement"), "stmtLine": ("السطر في الكشف", "Statement line"),
-        "importStmtLink": ("عندك كشف حساب؟", "Have a bank statement?"),
-        "importStmtLinkP": ("استورد ٣ أو ٦ شهور مرة وحدة (PDF، Excel، CSV)", "Import 3 or 6 months at once (PDF, Excel, CSV)"),
+        "importStmtLink": ("صور شاشة للرسائل أو كشف حساب", "Message screenshots or a statement"),
+        "importStmtLinkP": ("كذا عملية بالصورة، وكذا صورة أو كشف مرة وحدة", "Several transactions per picture, several pictures or statements at once"),
+        "importSMS": ("صور شاشة لرسائل البنك: كل العمليات اللي في الصورة تنضاف، وتقدر تختار كذا صورة.", "Screenshots of your bank’s messages: every transaction in them is added, and you can pick several."),
+        "smsFile": ("رسائل البنك", "Bank messages"), "smsOf": ("رسائل {b}", "{b} messages"),
+        "guessWarn": ("في رسائل فوق أول وقت بالصورة ما عرفنا يومها، فما بتنضاف إلا إذا اخترتها. صوّر من فوق شوي عشان يبان الوقت.", "Some messages sit above the first time shown, so their day isn’t known; they’re only added if you tick them. Scroll up a little so the time shows."),
         "noDateInSMS": ("الرسالة ما فيها تاريخ — بتنحفظ على {d}", "No date in the message — saved on {d}"),
     ]
 }

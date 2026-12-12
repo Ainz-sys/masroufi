@@ -32,10 +32,11 @@ struct ImportRow: Identifiable, Hashable {
     var balanceOK: Bool? = nil           // the running balance confirms this line
     var duplicate = false
     var include = true
+    var dateGuess = false                // a message above the first time on a screenshot: its day isn't known
 }
 
 struct ImportResult {
-    enum Kind { case ownExport, statement }
+    enum Kind { case ownExport, statement, messages }
     var kind: Kind
     var rows: [ImportRow]
     var bank: String = ""
@@ -44,7 +45,7 @@ struct ImportResult {
     var scanned = false      // read from a picture (less certain)
     var via = ""             // how a PDF was read in the end
 
-    var newRows: [ImportRow] { rows.filter { $0.include && !$0.duplicate } }
+    var newRows: [ImportRow] { rows.filter(\.include) }
     var duplicates: Int { rows.filter(\.duplicate).count }
 }
 
@@ -80,6 +81,7 @@ enum Importer {
         var seen = existing
         var all = ImportResult(kind: .statement, rows: [], bank: "", checked: 0, checkable: 0, scanned: false)
         var anyRead = false
+        var kinds = Set<String>()
         for (data, name) in files {
             guard let r = try? await read(data, name: name, password: password, existing: seen) else {
                 if data.starts(with: [0x25, 0x50, 0x44, 0x46]), let doc = PDFDocument(data: data), doc.isLocked, password == nil || !doc.unlock(withPassword: password!) {
@@ -88,17 +90,26 @@ enum Importer {
                 continue
             }
             anyRead = true
-            if r.kind == .ownExport { all.kind = .ownExport }
+            kinds.insert("\(r.kind)")
             if all.bank.isEmpty { all.bank = r.bank }
             all.checked += r.checked; all.checkable += r.checkable; all.scanned = all.scanned || r.scanned
             all.rows += r.rows
-            seen.transactions += r.rows.filter { !$0.duplicate }.map { row in
+            seen.transactions += r.rows.filter(\.include).map { row in
                 Transaction(date: row.date, noTime: !row.hasTime, amount: row.amount, currency: row.currency, amountHome: row.amountHome, kind: row.kind,
                             merchant: row.merchant, merchantKey: SMSParser.merchantKey(row.merchant), categoryID: "other", card: row.card,
                             account: row.account, balance: row.balance, bank: row.bank, raw: row.raw, source: row.source)
             }
         }
         guard anyRead else { throw ImportFailure.noTable }
+        all.kind = kinds.contains("statement") ? .statement : kinds.contains("messages") ? .messages : .ownExport
+        // a message whose day wasn't on its screenshot, found with its day on another one
+        for i in all.rows.indices where all.rows[i].dateGuess && !all.rows[i].duplicate {
+            let r = all.rows[i]
+            if all.rows.contains(where: { $0.include && !$0.dateGuess && $0.kind == r.kind && abs($0.amountHome - r.amountHome) < 0.005
+                                           && SMSParser.merchantKey($0.merchant) == SMSParser.merchantKey(r.merchant) }) {
+                all.rows[i].duplicate = true; all.rows[i].include = false
+            }
+        }
         return all
     }
 
@@ -106,17 +117,20 @@ enum Importer {
         let lower = name.lowercased()
         var lines: [[TCell]] = []
         var allText = ""
-        if isImage(data), let img = UIImage(data: data) {             // a screenshot or photo of a statement page
+        if isImage(data), let img = UIImage(data: data) {             // a screenshot: a statement page, or the bank's messages
             let cells = await OCR.cells(img)
             let unit = 600 / max(1, img.size.width)                     // the page as ~600 points wide, like a PDF
             let rows = OCR.rows(cells).map { row in
                 row.map { TCell(text: $0.text, minX: $0.box.minX * 1000, maxX: $0.box.maxX * 1000, y: $0.box.midY * img.size.height * unit, page: 0) }
             }
             let text = cells.map(\.text).joined(separator: " ")
-            guard var res = Statement.parse(rows, text: text, existing: existing) else { throw ImportFailure.noTable }
-            res.scanned = true; res.via = "picture"
-            Dedupe.mark(&res.rows, existing: existing.transactions, own: false)
-            return res
+            if var res = Statement.parse(rows, text: text, existing: existing), !res.rows.isEmpty {
+                res.scanned = true; res.via = "picture"
+                Dedupe.mark(&res.rows, existing: existing.transactions, own: false)
+                return res
+            }
+            if let res = MessageShots.read(data, cells: cells, existing: existing) { return res }
+            throw ImportFailure.noTable
         }
         if data.starts(with: [0x25, 0x50, 0x44, 0x46]) || lower.hasSuffix(".pdf") {          // %PDF
             guard let doc = PDFDocument(data: data) else { throw ImportFailure.unreadable }

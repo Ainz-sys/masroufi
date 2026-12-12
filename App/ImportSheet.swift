@@ -69,6 +69,7 @@ struct ImportSheet: View {
                 Text(store.t("importHead")).font(.alx(20, .bold)).foregroundStyle(p.label).multilineTextAlignment(.center)
                 VStack(alignment: .leading, spacing: 12) {
                     bullet("doc.richtext", store.t("importStmt"))
+                    bullet("message", store.t("importSMS"))
                     bullet("tablecells", store.t("importCSV"))
                     bullet("checkmark.shield", store.t("importSafe"))
                     bullet("lock", store.t("importPrivate"))
@@ -149,9 +150,11 @@ struct ImportSheet: View {
                 LazyVStack(spacing: 0) {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 12) {
-                            Icon3D(name: r.kind == .ownExport ? "export" : "bank", size: 40, shadow: true)
+                            Icon3D(name: r.kind == .ownExport ? "export" : r.kind == .messages ? "sms" : "bank", size: 40, shadow: true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(r.kind == .ownExport ? store.t("ownFile") : (r.bank.isEmpty ? store.t("stmtFile") : store.t("stmtOf", ["b": r.bank])))
+                                Text(r.kind == .ownExport ? store.t("ownFile")
+                                     : r.kind == .messages ? (r.bank.isEmpty ? store.t("smsFile") : store.t("smsOf", ["b": r.bank]))
+                                     : (r.bank.isEmpty ? store.t("stmtFile") : store.t("stmtOf", ["b": r.bank])))
                                     .font(.alx(17, .bold)).foregroundStyle(p.label)
                                 if let a = dates.min(), let b = dates.max() {
                                     Text(Fmt.short(a, lang) + " – " + Fmt.short(b, lang) + " " + String(Calendar.current.component(.year, from: b)))
@@ -173,7 +176,11 @@ struct ImportSheet: View {
                                 .font(.alx(13.5, .semibold)).foregroundStyle(all ? Tok.positive : Tok.warning)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        if r.scanned {
+                        if r.rows.contains(where: { $0.dateGuess && !$0.duplicate }) {
+                            Label(store.t("guessWarn"), systemImage: "calendar.badge.exclamationmark").font(.alx(13)).foregroundStyle(Tok.warning)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if r.scanned && r.kind != .messages {
                             Label(store.t("scannedWarn"), systemImage: "camera.viewfinder").font(.alx(13)).foregroundStyle(Tok.warning)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -187,7 +194,6 @@ struct ImportSheet: View {
                     ForEach(r.rows) { row in
                         Button { toggle(row.id) } label: { rowView(row) }
                             .buttonStyle(PressStyle())
-                            .disabled(row.duplicate)
                         RowDivider().padding(.horizontal, 18)
                     }
                 }
@@ -212,15 +218,16 @@ struct ImportSheet: View {
 
     func rowView(_ row: ImportRow) -> some View {
         let lang = store.lang
-        let on = row.include && !row.duplicate
+        let on = row.include
         let name = row.title ?? (row.merchant.isEmpty ? row.raw : row.merchant)
         return HStack(spacing: 12) {
-            Image(systemName: row.duplicate ? "equal.circle" : (on ? "checkmark.circle.fill" : "circle"))
-                .font(.system(size: 22)).foregroundStyle(row.duplicate ? p.label3 : (on ? Tok.tint : p.label3))
+            Image(systemName: on ? "checkmark.circle.fill" : (row.duplicate ? "equal.circle" : "circle"))
+                .font(.system(size: 22)).foregroundStyle(on ? Tok.tint : p.label3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.alx(15.5, .semibold)).foregroundStyle(on ? p.label : p.label3).lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(Fmt.day(row.date, lang) + (row.hasTime ? " · " + Fmt.time(row.date) : "")).font(.alx(12.5)).foregroundStyle(p.label2).lineLimit(1)
+                    Text((row.dateGuess ? "؟ " : "") + Fmt.day(row.date, lang) + (row.hasTime ? " · " + Fmt.time(row.date) : ""))
+                        .font(.alx(12.5)).foregroundStyle(row.dateGuess && !row.duplicate ? Tok.warning : p.label2).lineLimit(1)
                     if row.duplicate {
                         Text(store.t("alreadyIn")).font(.alx(11, .semibold)).foregroundStyle(p.label2)
                             .padding(.horizontal, 7).frame(height: 20).background(Capsule().fill(p.surface2)).fixedSize()
@@ -245,7 +252,7 @@ struct ImportSheet: View {
     // MARK: actions
 
     func toggle(_ id: String) {
-        guard var r = result, let i = r.rows.firstIndex(where: { $0.id == id }), !r.rows[i].duplicate else { return }
+        guard var r = result, let i = r.rows.firstIndex(where: { $0.id == id }) else { return }   // even one we thought was already in
         UISelectionFeedbackGenerator().selectionChanged()
         r.rows[i].include.toggle()
         result = r
@@ -314,7 +321,7 @@ extension Store {
     func importRows(_ result: ImportResult) -> Int {
         var n = 0
         update { d in
-            for row in result.rows where row.include && !row.duplicate {
+            for row in result.rows where row.include {
                 var cat = row.categoryID
                 if cat == nil, let name = row.categoryName, !name.isEmpty {
                     if let c = d.categories.first(where: { $0.nameAR == name || $0.nameEN == name }) { cat = c.id } else {
@@ -335,7 +342,7 @@ extension Store {
                 if let id = row.keepID, !d.transactions.contains(where: { $0.id == id }) { tx.id = id }
                 d.transactions.append(tx)
                 n += 1
-                if tx.kind == .credit && result.kind == .statement {
+                if tx.kind == .credit && result.kind != .ownExport {
                     Ledger.linkRefund(&d, credit: d.transactions.count - 1, keyword: SMSParser.isRefundText(row.raw))
                 }
             }

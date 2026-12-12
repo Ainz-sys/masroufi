@@ -179,15 +179,33 @@ enum Demo {
                 }
                 if first == nil { first = r }
                 out += "RESULT kind=\(r.kind) bank=\(r.bank) rows=\(r.rows.count) checked=\(r.checked)/\(r.checkable) scanned=\(r.scanned) via=\(r.via) t=\(String(format: "%.2f", Date().timeIntervalSince(t1)))\n"
-                for x in r.rows {
-                    out += "ROW|\(df.string(from: x.date))|\(x.hasTime ? 1 : 0)|\(x.kind == .credit ? "C" : "D")|\(String(format: "%.2f", x.amountHome))|\(x.currency) \(String(format: "%.2f", x.amount))|\(x.merchant)|\(x.raw)|\(x.balance.map { String(format: "%.2f", $0) } ?? "-")|\(x.balanceOK.map { $0 ? "ok" : "BAD" } ?? "-")|\(x.card)\n"
-                }
+                out += rowsDump(r)
             } catch { out += "ERROR \(error)\n" }
             try? out.write(to: dump, atomically: true, encoding: .utf8)
+        }
+        // several screenshots at once (they overlap)
+        let batchDir = dir.appendingPathComponent("batch")
+        let batch = ((try? fm.contentsOfDirectory(atPath: batchDir.path)) ?? []).sorted()
+        if !batch.isEmpty {
+            out += "## batch\n"
+            let items = batch.compactMap { f in (try? Data(contentsOf: batchDir.appendingPathComponent(f))).map { ($0, f) } }
+            let t1 = Date()
+            do {
+                let r = try await Importer.readMany(items, password: nil, existing: AppData())
+                out += "RESULT kind=\(r.kind) bank=\(r.bank) rows=\(r.rows.count) files=\(items.count) t=\(String(format: "%.2f", Date().timeIntervalSince(t1)))\n"
+                out += rowsDump(r)
+            } catch { out += "ERROR \(error)\n" }
         }
         out += "DONE\n"
         try? out.write(to: dump, atomically: true, encoding: .utf8)
         return first
+    }
+
+    static func rowsDump(_ r: ImportResult) -> String {
+        let df = DateFormatter(); df.locale = Locale(identifier: "en_US_POSIX"); df.dateFormat = "yyyy-MM-dd HH:mm"
+        return r.rows.map { x in
+            "ROW|\(df.string(from: x.date))|\(x.hasTime ? 1 : 0)|\(x.kind == .credit ? "C" : "D")|\(String(format: "%.2f", x.amountHome))|\(x.currency) \(String(format: "%.2f", x.amount))|\(x.merchant)|\(x.raw.replacingOccurrences(of: "|", with: "/"))|\(x.balance.map { String(format: "%.2f", $0) } ?? "-")|\(x.balanceOK.map { $0 ? "ok" : "BAD" } ?? "-")|\(x.card)|inc=\(x.include ? 1 : 0) dup=\(x.duplicate ? 1 : 0) guess=\(x.dateGuess ? 1 : 0)\n"
+        }.joined()
     }
 
     static func data() -> AppData {
