@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 import WidgetKit
+import PhotosUI
 
 /// Import a Masroufi CSV or a bank statement (PDF, Excel, CSV): preview, skip what's already there, then add.
 struct ImportSheet: View {
@@ -13,7 +14,8 @@ struct ImportSheet: View {
     enum Stage { case start, reading, password, preview, failed }
     @State private var stage: Stage = .start
     @State private var picking = false
-    @State private var fileData: Data? = nil
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var files: [(Data, String)] = []
     @State private var fileName = ""
     @State private var password = ""
     @State private var wrongPassword = false
@@ -21,7 +23,7 @@ struct ImportSheet: View {
     @State private var failure = ""
 
     static var types: [UTType] {
-        var t: [UTType] = [.pdf, .commaSeparatedText, .tabSeparatedText, .plainText, .spreadsheet]
+        var t: [UTType] = [.pdf, .commaSeparatedText, .tabSeparatedText, .plainText, .spreadsheet, .image]
         if let x = UTType(filenameExtension: "xlsx") { t.append(x) }
         return t
     }
@@ -42,14 +44,14 @@ struct ImportSheet: View {
             }
             .background(p.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
-            .fileImporter(isPresented: $picking, allowedContentTypes: Self.types, allowsMultipleSelection: false) { res in
-                guard case .success(let urls) = res, let url = urls.first else { return }
-                load(url)
+            .fileImporter(isPresented: $picking, allowedContentTypes: Self.types, allowsMultipleSelection: true) { res in
+                guard case .success(let urls) = res, !urls.isEmpty else { return }
+                load(urls)
             }
             .onAppear {
-                if let url = nav.importURL { nav.importURL = nil; load(url) }
-                if Demo.screen == "import-pdf" { fileName = "QNB_Statement_Dec2026.pdf"; fileData = Demo.statementPDF(); parse() }
-                if Demo.screen == "import-csv" { fileName = "masroufi.csv"; fileData = Demo.ownCSV(store.data).data(using: .utf8); parse() }
+                if let url = nav.importURL { nav.importURL = nil; load([url]) }
+                if Demo.screen == "import-pdf" { fileName = "QNB_Statement_Dec2026.pdf"; files = [(Demo.statementPDF(), fileName)]; parse() }
+                if Demo.screen == "import-csv" { fileName = "masroufi.csv"; files = [(Data(Demo.ownCSV(store.data).utf8), fileName)]; parse() }
                 if Demo.screen == "import-test" {
                     fileName = "fixtures"; stage = .reading
                     Task { let r = await Demo.runImportTest(); result = r; stage = r == nil ? .failed : .preview }
@@ -78,6 +80,17 @@ struct ImportSheet: View {
                     .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 28)
                 PrimaryButton(title: store.t("chooseFile"), systemImage: "folder") { picking = true }
                     .padding(.horizontal, 18).padding(.top, 8)
+                PhotosPicker(selection: $photos, maxSelectionCount: 40, matching: .images) {
+                    Label(store.t("fromPhotos"), systemImage: "photo.on.rectangle")
+                        .font(.alx(16, .semibold)).foregroundStyle(p.label)
+                        .frame(maxWidth: .infinity).frame(height: 52)
+                        .background(p.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .padding(.horizontal, 18)
+                .onChange(of: photos) { _, items in
+                    guard !items.isEmpty else { return }
+                    loadPhotos(items)
+                }
             }
             .padding(.bottom, 30)
         }
@@ -238,29 +251,50 @@ struct ImportSheet: View {
         result = r
     }
 
-    func load(_ url: URL) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        fileName = url.lastPathComponent
-        guard let data = try? Data(contentsOf: url) else {
+    func load(_ urls: [URL]) {
+        var got: [(Data, String)] = []
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            if let data = try? Data(contentsOf: url) { got.append((data, url.lastPathComponent)) }
+        }
+        fileName = urls.count == 1 ? urls[0].lastPathComponent : store.t("nFiles", ["n": "\(urls.count)"])
+        guard !got.isEmpty else {
             failure = store.t("importCantOpen"); stage = .failed; return
         }
-        fileData = data
+        files = got
         password = ""
         wrongPassword = false
         parse()
     }
 
+    /// Screenshots of the statement from Photos, read in the order they were picked.
+    func loadPhotos(_ items: [PhotosPickerItem]) {
+        stage = .reading
+        fileName = items.count == 1 ? store.t("aScreenshot") : store.t("nFiles", ["n": "\(items.count)"])
+        Task {
+            var got: [(Data, String)] = []
+            for (i, item) in items.enumerated() {
+                if let data = try? await item.loadTransferable(type: Data.self) { got.append((data, "screenshot-\(i + 1).png")) }
+            }
+            photos = []
+            guard !got.isEmpty else { failure = store.t("importCantOpen"); stage = .failed; return }
+            files = got
+            password = ""
+            parse()
+        }
+    }
+
     func parse() {
-        guard let data = fileData else { return }
+        guard !files.isEmpty else { return }
         let triedPassword = stage == .password
         stage = .reading
         let snapshot = store.data
-        let name = fileName
+        let batch = files
         let pw = password.isEmpty ? nil : password
         Task {
             do {
-                let r = try await Importer.read(data, name: name, password: pw, existing: snapshot)
+                let r = try await Importer.readMany(batch, password: pw, existing: snapshot)
                 result = r
                 stage = .preview
             } catch ImportFailure.locked {

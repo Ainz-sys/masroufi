@@ -64,10 +64,60 @@ struct TCell {
 
 enum Importer {
     /// Reads any supported file. `password` opens a protected PDF.
+    static func isImage(_ data: Data) -> Bool {
+        let b = [UInt8](data.prefix(12))
+        guard b.count >= 12 else { return false }
+        if b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 { return true }      // PNG
+        if b[0] == 0xFF && b[1] == 0xD8 { return true }                                      // JPEG
+        let brand = String(bytes: b[4..<12], encoding: .ascii) ?? ""
+        return brand.hasPrefix("ftypheic") || brand.hasPrefix("ftypheix") || brand.hasPrefix("ftypmif1") || brand.hasPrefix("ftypmsf1")   // HEIC
+    }
+
+    /// Several files at once (screenshots of each page, or a few statements): read one after another,
+    /// each checked against what's in the app and what the earlier files already brought.
+    static func readMany(_ files: [(Data, String)], password: String?, existing: AppData) async throws -> ImportResult {
+        guard files.count > 1 else { return try await read(files[0].0, name: files[0].1, password: password, existing: existing) }
+        var seen = existing
+        var all = ImportResult(kind: .statement, rows: [], bank: "", checked: 0, checkable: 0, scanned: false)
+        var anyRead = false
+        for (data, name) in files {
+            guard let r = try? await read(data, name: name, password: password, existing: seen) else {
+                if data.starts(with: [0x25, 0x50, 0x44, 0x46]), let doc = PDFDocument(data: data), doc.isLocked, password == nil || !doc.unlock(withPassword: password!) {
+                    throw ImportFailure.locked
+                }
+                continue
+            }
+            anyRead = true
+            if r.kind == .ownExport { all.kind = .ownExport }
+            if all.bank.isEmpty { all.bank = r.bank }
+            all.checked += r.checked; all.checkable += r.checkable; all.scanned = all.scanned || r.scanned
+            all.rows += r.rows
+            seen.transactions += r.rows.filter { !$0.duplicate }.map { row in
+                Transaction(date: row.date, noTime: !row.hasTime, amount: row.amount, currency: row.currency, amountHome: row.amountHome, kind: row.kind,
+                            merchant: row.merchant, merchantKey: SMSParser.merchantKey(row.merchant), categoryID: "other", card: row.card,
+                            account: row.account, balance: row.balance, bank: row.bank, raw: row.raw, source: row.source)
+            }
+        }
+        guard anyRead else { throw ImportFailure.noTable }
+        return all
+    }
+
     static func read(_ data: Data, name: String, password: String?, existing: AppData) async throws -> ImportResult {
         let lower = name.lowercased()
         var lines: [[TCell]] = []
         var allText = ""
+        if isImage(data), let img = UIImage(data: data) {             // a screenshot or photo of a statement page
+            let cells = await OCR.cells(img)
+            let unit = 600 / max(1, img.size.width)                     // the page as ~600 points wide, like a PDF
+            let rows = OCR.rows(cells).map { row in
+                row.map { TCell(text: $0.text, minX: $0.box.minX * 1000, maxX: $0.box.maxX * 1000, y: $0.box.midY * img.size.height * unit, page: 0) }
+            }
+            let text = cells.map(\.text).joined(separator: " ")
+            guard var res = Statement.parse(rows, text: text, existing: existing) else { throw ImportFailure.noTable }
+            res.scanned = true; res.via = "picture"
+            Dedupe.mark(&res.rows, existing: existing.transactions, own: false)
+            return res
+        }
         if data.starts(with: [0x25, 0x50, 0x44, 0x46]) || lower.hasSuffix(".pdf") {          // %PDF
             guard let doc = PDFDocument(data: data) else { throw ImportFailure.unreadable }
             if doc.isLocked {
@@ -385,6 +435,7 @@ enum Statement {
         var undo: (index: Int, desc: [String])? = nil      // the last line glued to a transaction, in case it was half a header
         var previousWasHeader = false
         var opening: Double? = nil      // "Opening balance 9,480.25": lets the first line be checked too
+        var sealed = -1                 // a transaction that can't take more lines (a footer came after it)
         func hasValues(_ l: [TCell]) -> Bool { l.contains { money($0.text) != nil || date($0.text, dayFirst: dayFirst) != nil } }
         for line in lines {
             defer { previous = line }
@@ -432,11 +483,28 @@ enum Statement {
                 dr.y = line.first?.y ?? 0; dr.page = line.first?.page ?? -1
                 dr.orig = orig
                 drafts.append(dr)
-            } else if let last = drafts.last {
+            } else if let last = drafts.last, sealed != drafts.count - 1 {
                 // only right under its transaction (not page headers, footers or page numbers further away)
                 let page = line.first?.page ?? -1
                 let close = page == -1 ? line.allSatisfy({ assign($0, h) == .desc }) : (page == last.page && last.y - (line.first?.y ?? 0) < 26)
                 guard close else { continue }
+                // and shaped like one: words in the description column, amounts in amount columns, at most a time under the date.
+                // A footer that starts under the date or runs into the amount columns ends the transaction instead.
+                var timeUnder: (Int, Int)? = nil
+                let fits = line.allSatisfy { c in
+                    switch assign(c, h) {
+                    case .desc, .other: return true
+                    case .debit, .credit, .amount, .balance: return money(c.text) != nil
+                    case .date, .postDate:
+                        if let t = Statement.timeIn(c.text), c.text.count <= 11 { timeUnder = t; return true }
+                        return false
+                    }
+                }
+                guard fits else { sealed = drafts.count - 1; continue }
+                if let t = timeUnder, !last.hasTime,
+                   let d = Calendar.current.date(bySettingHour: t.0, minute: t.1, second: 0, of: last.date) {
+                    drafts[drafts.count - 1].date = d; drafts[drafts.count - 1].hasTime = true
+                }
                 // a description that runs over a second line; or amounts printed on the line after the date
                 if !descText.isEmpty && debit == nil && credit == nil && amount == nil {
                     undo = (drafts.count - 1, last.desc)
@@ -588,24 +656,41 @@ enum Statement {
                                          "NL", "BE", "CH", "AT", "PT", "GR", "TR", "SE", "NO", "DK", "FI", "PL", "CZ", "HU", "IN", "TH", "MY", "SG", "JP", "AU", "CA", "LU"]
     static let cities: Set<String> = ["DOHA", "QATAR", "DUBAI", "LONDON", "PARIS", "MADRID", "BARCELONA", "MONACO", "CORK", "DUBLIN", "AMSTERDAM", "LUXEMBOURG",
                                       "ISTANBUL", "MILAN", "MILANO", "ROME", "ROMA", "RIYADH", "MUNICH", "BERLIN", "ZURICH", "GENEVA", "VIENNA", "PRAGUE", "NICE", "LISBON", "ATHENS"]
-    static let acronyms: Set<String> = ["ATM", "QNB", "CBQ", "QIB", "KFC", "H&M", "BMW", "DHL", "UPS", "IKEA", "HSBC", "QIIB", "MCDONALDS", "CDM", "POS"]
+    static let acronyms: Set<String> = ["ATM", "QNB", "CBQ", "QIB", "KFC", "H&M", "BMW", "DHL", "UPS", "IKEA", "HSBC", "QIIB", "MCDONALDS", "CDM", "POS", "QATCH", "WOQOD", "KAHRAMAA"]
 
     /// "APPLE.COM/BILL CORK IE" → "Apple.com Bill"; Arabic and mixed-case names are left as written.
+    static let descriptorJunk: [(String, String)] = [
+        (#"[A-Z]{2}-\s?\d{6,}-\s?\d{3,}"#, " "),                                  // QA-000001040017-001000 (country + network reference)
+        (#"\b[A-Z]{2}\d{2}[A-Z]{4}\d{8,}\b"#, " "),                                // IBAN
+        (#"(?i)registration[_ ]?id\s*\|?\s*\d*"#, " "), (#"(?i)client\s+ref\s*:?"#, " "),
+        (#"(?i)channel\s+reference\s*:?\s*\S*"#, " "), (#"(?i)\breference\s*:\s*\S*"#, " "),
+        (#"(?i)\b\d[\d,]*\.\d{2}\s*(?:QAR|USD|EUR|GBP|AED|SAR|KWD|BHD|OMR)\b"#, " "), // "21.00 QAR" repeated in the line
+        (#"(?i)\b(?:outward|inward|family and friends payments?|family and friends|pending|cybs)\b"#, " "),
+        (#"(?i)\becom\w*\b"#, " "), (#"(?i)\b(?:trading(?: co)?|w\.?l\.?l|llc)\s*$"#, " "),
+        (#"\s[.|]+(?=\s|$)"#, " ")]
+
     static func merchant(from desc: String) -> String {
-        let ns = desc as NSString
-        var s = junkRE.stringByReplacingMatches(in: desc, range: NSRange(location: 0, length: ns.length), withTemplate: " ")
+        var src = desc
+        for (p, t) in descriptorJunk { src = src.replacingOccurrences(of: p, with: t, options: .regularExpression) }
+        src = src.replacingOccurrences(of: #"(?i)\b(?:trading(?: co)?|w\.?l\.?l|llc)\s*$"#, with: " ", options: .regularExpression)
+        let ns = src as NSString
+        var s = junkRE.stringByReplacingMatches(in: src, range: NSRange(location: 0, length: ns.length), withTemplate: " ")
         s = s.replacingOccurrences(of: #"(?i)\brate\s*[0-9.,]+"#, with: " ", options: .regularExpression)
         s = s.replacingOccurrences(of: #"[\s\-/,:*#]+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
         var words = s.split(separator: " ").map(String.init)
         if words.count > 1, let last = words.last, countries.contains(last) { words.removeLast() }       // country code at the end
-        if words.count > 1, let last = words.last, cities.contains(last) { words.removeLast() }          // then the city
-        let letters = words.joined().filter(\.isLetter)
-        if !letters.isEmpty, letters == letters.uppercased(), letters.unicodeScalars.allSatisfy({ $0.isASCII }) {   // ALL CAPS → Title Case
-            words = words.map { w in
-                if acronyms.contains(w) { return w }
-                if w.count <= 4, w.contains(where: \.isLetter), !w.lowercased().contains(where: { "aeiouy".contains($0) }) { return w }   // QNB, PS
-                return w.prefix(1).uppercased() + w.dropFirst().lowercased()
-            }
+        if words.count > 1, let last = words.last, cities.contains(last) || last == "DOH" { words.removeLast() }   // then the city
+        if let last = words.last, last.count > 5, last.hasSuffix("DOH"), last == last.uppercased() {    // "UNIVERDOH": the city glued on
+            words[words.count - 1] = String(last.dropLast(3))
+        }
+        if words.count > 2, let last = words.last, last.count == 1 { words.removeLast() }               // "PS D"
+        // ALL-CAPS words → Title Case (shop codes and acronyms stay)
+        words = words.map { w in
+            let letters = w.filter(\.isLetter)
+            guard letters.count >= 2, letters == letters.uppercased(), letters.unicodeScalars.allSatisfy({ $0.isASCII }) else { return w }
+            if acronyms.contains(w) { return w }
+            if w.count <= 4, !w.lowercased().contains(where: { "aeiouy".contains($0) }) { return w }   // QNB, PS
+            return w.prefix(1).uppercased() + w.dropFirst().lowercased()
         }
         s = words.joined(separator: " ")
         let cleaned = SMSParser.cleanMerchant(s)
@@ -643,6 +728,11 @@ enum Dedupe {
                     score = sameMerchant ? 10 : (r.merchant.isEmpty && x.merchant.isEmpty ? 5 : 0)
                 } else {
                     guard days <= 3 else { continue }          // statements show the posting day, a day or three later
+                    // the same statement line again (overlapping statements or screenshots): the balance after it settles it
+                    if x.source == .statement, let xb = x.balance, let rb = r.balance {
+                        guard abs(xb - rb) < 0.005 else { continue }
+                        score += 5
+                    }
                     if days == 0 { score += 3 }
                     if days == 1 { score += 1 }
                     if sameMerchant { score += 3 }
@@ -748,8 +838,12 @@ enum PDFTable {
     /// Characters → lines (by how much they overlap up and down, so commas and dots stay on their line)
     /// → words and cells (by the gaps between them, measured against the line's own letter width).
     static func pageLines(_ page: PDFPage, index: Int, byIndex: Bool) -> [[TCell]] {
-        let gs = glyphs(page, byIndex: byIndex)
+        var gs = glyphs(page, byIndex: byIndex)
         guard !gs.isEmpty else { return [] }
+        // a giant watermark ("QIB" behind the table) would swallow every line it crosses
+        let heights = gs.map(\.rect.height).sorted()
+        let typical = heights[heights.count / 2]
+        gs.removeAll { $0.rect.height > typical * 3.5 }
         struct Line { var lo: CGFloat; var hi: CGFloat; var hasCore: Bool; var g: [Glyph] }
         var lines: [Line] = []
         for g in gs.sorted(by: { $0.rect.midY > $1.rect.midY }) {

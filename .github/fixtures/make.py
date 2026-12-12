@@ -257,3 +257,69 @@ expected_receipts = {"r1_carrefour.jpg": [81.75, "Carrefour", "2026-12-05 18:42"
     "r5_ikea.jpg": [1249.00, "IKEA", "2026-12-07 16:20", "QAR"]}
 json.dump(expected_receipts, open(os.path.join(HERE,"expected_receipts.json"),"w"), ensure_ascii=False, indent=0)
 print("receipts ok")
+
+# 11. QIB-style statement (layout of a real one, invented data): bilingual two-line headers in white on blue,
+#     descriptions over 2–5 lines, card references, an info box on every page, a watermark, footers in both languages
+from reportlab.lib.colors import HexColor, white, black
+qibrows = [("01 Nov 2026", ["Opening Balance"], None, None),
+    ("02 Nov 2026", ["POS PI COFFEE QATAR UNIVERDOH", "QA-000001040017-001000 ."], 23.00, None),
+    ("02 Nov 2026", ["POS O Two Cafe DOHQA-019633130934-", "001000 ."], 29.00, None),
+    ("02 Nov 2026", ["POS ORIGAMI COFFEE IZGHAWADOH", "QA-000001623043-001000 ."], 22.00, None),
+    ("02 Nov 2026", ["POS CYBS SNOONU TRADING ECOMW", "QA-616713273604-001000 21.00 QAR"], 21.00, None),
+    ("02 Nov 2026", ["POS WOQOD - AL DAYEEN PS D QA-", "616713039614-001000 ."], 150.00, None),
+    ("03 Nov 2026", ["SALARY TRANSFER NOV 2026"], None, 18500.00),
+    ("03 Nov 2026", ["POS APPLE.COM/BILL IE-616859364722-001000", "7.49    QAR"], 7.49, None),
+    ("03 Nov 2026", ["QATCH Transfer Charges"], 4.00, None),
+    ("03 Nov 2026", ["Outward QATCH Transfer Family and Friends", "Payments AHMED ALI M SALEH", "QA12QNBA000000000012345678901", "REGISTRATION_ID|0001234567  Client ref:", "Channel Reference: OMB1781700000001"], 120.00, None),
+    ("04 Nov 2026", ["POS QATAR CHARITY QA-326168186361-", "001000 ."], 50.00, None),
+    ("04 Nov 2026", ["POS UBER * PENDING NL-616815252322-", "001000 45.45   QAR"], 45.45, None),
+    ("05 Nov 2026", ["POS WOQOD - AL KHOR PS D QA-", "616817005160-001000 ."], 50.00, None)]
+def qib_page(c, rows, bal, pno, pages, last):
+    W, H = 595, 842
+    c.setFillColor(HexColor("#d8e9f6")); c.setFont('Helvetica-Bold', 190); c.drawCentredString(W/2, 330, "QIB")      # watermark
+    c.setFillColor(HexColor("#1f6fb2")); c.setFont('DejaVu', 15); c.drawString(70, 790, ar("المصرف")); c.drawString(30, 790, "QIB")
+    c.drawCentredString(400, 800, ar("كشف حساب")); c.drawCentredString(400, 784, "Statement of Account")
+    c.rect(19, 745, 559, 7, fill=1, stroke=0)
+    c.setFillColor(black); c.setFont('Helvetica', 7)
+    for k, (a, b) in enumerate([("Customer ID", ": 1234567"), ("Account Type", ": Savings Account"), ("Account Number", ": 0101-123456-001"), ("Currency", ": Qatari Riyal(QAR)"), ("From Date", ": 01 Nov 2026")]):
+        c.drawString(222, 728-k*18, a); c.drawString(282, 728-k*18, b)
+    c.drawString(370, 710, "Branch Name"); c.drawString(420, 710, ": Al Khor"); c.drawString(370, 656, "To Date"); c.drawString(420, 656, ": 30 Nov 2026")
+    xs = [25, 95, 302, 383, 463, 572]
+    c.setFillColor(HexColor("#2f6fae")); c.rect(25, 606, 547, 34, fill=1, stroke=0)
+    c.setFillColor(white); c.setFont('DejaVu', 8)
+    for k, (a, e) in enumerate([("التاريخ", "Date"), ("التفاصيل", "Description"), ("مدين", "Debit"), ("دائن", "Credit"), ("الرصيد", "Balance")]):
+        mid = (xs[k]+xs[k+1])/2; c.drawCentredString(mid, 628, ar(a)); c.drawCentredString(mid, 617, e)
+    c.setFillColor(black); y = 590
+    for d, desc, dr, cr in rows:
+        h = max(28.5, 10*len(desc)+12)
+        c.setStrokeColor(black); c.rect(25, y-h+16, 547, h, fill=0, stroke=1)
+        c.setFont('Helvetica', 8.2); c.drawString(31, y, d)
+        for k, part in enumerate(desc): c.drawString(99, y-10*k, part)
+        if dr is not None: bal -= dr; c.drawRightString(380, y, money(dr))
+        if cr is not None: bal += cr; c.drawRightString(460, y, money(cr))
+        c.drawRightString(567, y, money(bal)); y -= h
+    if last:
+        c.setFont('Helvetica', 6.3)
+        for k, t in enumerate(["This account is considered correct if no written objection is received by us within 15 days from the", "date of this statement.",
+                               "If you are not aware of any of these transactions, please call 44192022.", "Terms and Conditions apply including any applicable charges and may change without further notice."]):
+            c.drawString(25, y-20-k*8, t)
+        c.setFont('DejaVu', 6.3)
+        for k, t in enumerate(["يعتبر هذا الكشف صحيحا إذا لم يصلنا اعتراض خطي منكم خلال 15 يوما من تاريخه.", "في حالة عدم قيامكم بأحدى هذه العمليات يرجى الاتصال بنا على 44192022."]):
+            c.drawRightString(572, y-20-k*8, ar(t))
+    c.setFont('Helvetica-Bold', 7); c.drawString(30, 40, "Generated"); c.setFont('Helvetica', 7); c.drawString(80, 40, "12/12/26"); c.drawString(160, 40, "at"); c.drawString(182, 40, "5:21PM")
+    c.drawString(515, 40, f"Page {pno} of {pages}")
+    c.setFillColor(HexColor("#1f6fb2")); c.rect(19, 25, 559, 6, fill=1, stroke=0); c.setFillColor(black)
+    return bal
+c = canvas.Canvas(os.path.join(HERE, "11_qib_real.pdf"), pagesize=(595, 842))
+start = 12857.51
+b = qib_page(c, [("01 Nov 2026", ["Opening Balance"], None, None)] + qibrows[1:7], start, 1, 2, False)
+# the opening balance row shows the balance only
+c.showPage(); qib_page(c, qibrows[7:], b, 2, 2, True); c.save()
+expected["11_qib_real.pdf"] = [[datetime.datetime.strptime(d, "%d %b %Y").date().isoformat(), dr or cr, "D" if dr else "C", key]
+    for (d, desc, dr, cr), key in zip(qibrows[1:], ["pi coffee", "o two cafe", "origami", "snoonu", "woqod", "salary", "apple", "charges", "saleh", "charity", "uber", "khor"])]
+# page 2 as a phone screenshot
+img = pdfium.PdfDocument(os.path.join(HERE, "11_qib_real.pdf"))[1].render(scale=1320/595).to_pil().convert("RGB")
+img.save(os.path.join(HERE, "12_qib_screenshot.png"))
+expected["12_qib_screenshot.png"] = expected["11_qib_real.pdf"][6:]
+json.dump(expected, open(os.path.join(HERE, "expected.json"), "w"), ensure_ascii=False, indent=0)
+print("qib ok")

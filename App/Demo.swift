@@ -150,7 +150,7 @@ enum Demo {
             guard let data = try? Data(contentsOf: dir.appendingPathComponent(f)) else { continue }
             let t0 = Date()
             out += "## \(f)\n"
-            if f.hasSuffix(".jpg") || f.hasSuffix(".png") {          // receipts
+            if f.hasPrefix("r"), f.hasSuffix(".jpg") || f.hasSuffix(".png") {          // receipts
                 guard let img = UIImage(data: data) else { out += "ERROR image\n"; continue }
                 let cells = await OCR.cells(img)
                 for row in OCR.rows(cells) {
