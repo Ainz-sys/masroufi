@@ -435,6 +435,20 @@ enum Persistence {
         return AppData()
     }
 
+    /// Deletes the data file and every other copy of it: kept unreadable copies, an older copy in the app's own folder,
+    /// exported CSV files.
+    static func eraseFiles() {
+        let fm = FileManager.default
+        var dirs = [fileURL.deletingLastPathComponent()]
+        if let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first { dirs.append(docs) }
+        dirs.append(fm.temporaryDirectory)
+        for dir in dirs {
+            for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where name.hasPrefix("masroufi") {
+                try? fm.removeItem(at: dir.appendingPathComponent(name))
+            }
+        }
+    }
+
     /// Writes the data; false when it couldn't (the caller keeps its copy and tries again on the next change).
     @discardableResult
     static func save(_ d: AppData) -> Bool {

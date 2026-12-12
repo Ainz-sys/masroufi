@@ -706,13 +706,26 @@ struct SettingsScreen: View {
                         SettingRow(icon: "export", title: store.t("export")) { EmptyView() }
                     }
                     RowDivider()
-                    Button {
-                        if confirmWipe { store.wipe(); confirmWipe = false } else { withAnimation { confirmWipe = true } }
-                    } label: {
-                        Text(confirmWipe ? store.t("wipeQ") : store.t("wipe")).font(.alx(16)).foregroundStyle(Tok.danger)
+                    Button { confirmWipe = true } label: {
+                        Text(store.t("wipe")).font(.alx(16)).foregroundStyle(Tok.danger)
                             .frame(maxWidth: .infinity, minHeight: 56).padding(.horizontal, 16)
                     }
+                    .confirmationDialog(store.t("wipeT"), isPresented: $confirmWipe, titleVisibility: .visible) {
+                        Button(store.t("wipeTx"), role: .destructive) {
+                            store.wipe()
+                            nav.show(store.t("wiped", ["n": "\(store.data.transactions.count)"]))
+                        }
+                        Button(store.t("wipeAll"), role: .destructive) { nav.path = []; store.wipe(settings: true) }
+                        Button(store.t("cancel"), role: .cancel) {}
+                    } message: { Text(store.t("wipeMsg")) }
                 }
+                // what's kept on the phone right now, so a delete can be seen to have worked
+                Text(store.t("storedNow", ["t": "\(store.data.transactions.count)",
+                                            "g": "\(store.data.goals.count + store.data.challenges.count)",
+                                            "s": "\(store.data.splits.count)", "p": "\(store.data.planned.count)"]))
+                    .font(.alx(12.5)).foregroundStyle(p.label3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 22).padding(.top, 8)
 
                 VStack(spacing: 4) {
                     Text(store.t("version"))

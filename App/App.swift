@@ -373,18 +373,21 @@ final class Store: ObservableObject {
     }
 
     /// Deletes everything that was recorded (transactions and all that was built on them: goals, plans, splits, challenges…).
-    /// The settings (language, look, budget, salary day) and today's exchange rates stay.
-    func wipe() {
-        update { d in
-            var fresh = AppData()
-            fresh.settings = d.settings
-            fresh.rates = d.rates; fresh.ratesDate = d.ratesDate
-            fresh.refundsChecked = true
-            fresh.rev = d.rev
-            d = fresh
-        }
+    /// With `settings`, the settings too (budget, salary day, name, look) and the app starts over from the welcome screens.
+    /// Every copy of the file goes, then a fresh one is written that's newer than anything in memory.
+    func wipe(settings: Bool = false) {
+        guard !Demo.active else { return }
+        var fresh = AppData()
+        if settings { fresh.settings.language = data.settings.language } else { fresh.settings = data.settings }
+        fresh.rates = data.rates; fresh.ratesDate = data.ratesDate
+        fresh.refundsChecked = true
+        fresh.rev = max(Persistence.load().rev, data.rev) + 1
+        Persistence.eraseFiles()
+        data = fresh
+        Persistence.save(fresh)
         UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        WidgetCenter.shared.reloadAllTimelines()
     }
 }
 
