@@ -673,12 +673,14 @@ enum PDFTable {
             }
             return (all, text, false)
         }
-        // a scanned statement: read the pictures
+        // a scanned statement: read the pictures (the Arabic pass only when the first page has Arabic)
+        var arabicFound = true
         for p in 0..<doc.pageCount {
             guard let page = doc.page(at: p) else { continue }
             let b = page.bounds(for: .mediaBox)
             let img = page.thumbnail(of: CGSize(width: b.width * 2.5, height: b.height * 2.5), for: .mediaBox)
-            let cells = await OCR.cells(img)
+            let cells = await OCR.cells(img, arabicPass: arabicFound)
+            if p == 0 { arabicFound = cells.contains { c in c.text.unicodeScalars.contains { (0x0621...0x064A).contains($0.value) } } }
             text += cells.map(\.text).joined(separator: " ") + "\n"
             for row in OCR.rows(cells) {
                 all.append(row.map { TCell(text: $0.text, minX: $0.box.minX * 1000, maxX: $0.box.maxX * 1000, y: $0.box.midY * b.height, page: p) })

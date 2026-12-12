@@ -144,7 +144,7 @@ enum Demo {
         let files = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).sorted().filter { !$0.hasSuffix(".json") && !$0.hasSuffix(".py") }
         let dump = docs.appendingPathComponent("importdump.txt")
         let df = DateFormatter(); df.locale = Locale(identifier: "en_US_POSIX"); df.dateFormat = "yyyy-MM-dd HH:mm"
-        var out = "files=\(files.count)\n"
+        var out = "files=\(files.count) ocr=\(OCR.supported.joined(separator: ","))\n"
         var first: ImportResult? = nil
         for f in files {
             guard let data = try? Data(contentsOf: dir.appendingPathComponent(f)) else { continue }

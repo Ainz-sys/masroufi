@@ -12,12 +12,31 @@ struct OCRCell: Hashable {
 
 /// Text recognition shared by receipts and scanned statements.
 enum OCR {
-    static func cells(_ image: UIImage) async -> [OCRCell] {
-        guard let cg = image.cgImage else { return [] }
-        return await cells(cg, orientation: CGImagePropertyOrientation(image.imageOrientation))
+    static let latin = ["en-US", "fr-FR", "de-DE", "es-ES", "it-IT", "pt-BR"]
+    static let arabic = ["ar-SA", "ars-SA", "en-US"]
+
+    static var supported: [String] {
+        let req = VNRecognizeTextRequest()
+        req.recognitionLevel = .accurate
+        return (try? req.supportedRecognitionLanguages()) ?? []
     }
 
-    static func cells(_ cg: CGImage, orientation: CGImagePropertyOrientation = .up) async -> [OCRCell] {
+    /// Latin text first, then (when the phone can read Arabic) an Arabic pass whose Arabic lines replace what the first pass made of them.
+    static func cells(_ image: UIImage, arabicPass: Bool = true) async -> [OCRCell] {
+        guard let cg = image.cgImage else { return [] }
+        let o = CGImagePropertyOrientation(image.imageOrientation)
+        let first = await cells(cg, orientation: o, languages: latin)
+        guard arabicPass, supported.contains(where: { $0.hasPrefix("ar") }) else { return first }
+        let ar = await cells(cg, orientation: o, languages: arabic).filter { c in c.text.unicodeScalars.contains { (0x0621...0x064A).contains($0.value) } }
+        guard !ar.isEmpty else { return first }
+        func overlaps(_ a: CGRect, _ b: CGRect) -> Bool {
+            let i = a.intersection(b)
+            return !i.isNull && i.width * i.height > 0.3 * min(a.width * a.height, b.width * b.height)
+        }
+        return first.filter { c in !ar.contains { overlaps($0.box, c.box) } } + ar
+    }
+
+    static func cells(_ cg: CGImage, orientation: CGImagePropertyOrientation = .up, languages: [String] = latin) async -> [OCRCell] {
         await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 let req = VNRecognizeTextRequest()
@@ -25,7 +44,7 @@ enum OCR {
                 req.usesLanguageCorrection = false        // "correcting" words also changes digits: 45.50 → 45.60
                 req.minimumTextHeight = 0
                 if let langs = try? req.supportedRecognitionLanguages() {
-                    let wanted = ["en-US", "fr-FR", "de-DE", "es-ES", "it-IT", "pt-BR", "ar-SA"].filter { langs.contains($0) }
+                    let wanted = languages.filter { langs.contains($0) }
                     if !wanted.isEmpty { req.recognitionLanguages = wanted }
                 }
                 let handler = VNImageRequestHandler(cgImage: cg, orientation: orientation)
@@ -103,6 +122,9 @@ enum ReceiptReader {
             let afterIdx = m.range.location + m.range.length
             let after = afterIdx < ns.length ? ns.substring(with: NSRange(location: afterIdx, length: 1)) : ""
             if before == ":" || after == ":" || after == "/" || before == "/" { return nil }      // 10:30, 12/12
+            func char(_ i: Int) -> String { i >= 0 && i < ns.length ? ns.substring(with: NSRange(location: i, length: 1)) : "" }
+            if (after == "." || after == "-") && char(afterIdx + 1).first?.isNumber == true { return nil }                 // 07.12.2026
+            if (before == "." || before == "-") && char(m.range.location - 2).first?.isNumber == true { return nil }
             if after == "%" { return nil }
             let back = ns.substring(with: NSRange(location: max(0, m.range.location - 2), length: min(2, m.range.location)))
             if back.contains(where: { "*xX•#".contains($0) }) { return nil }                       // **** 1234
