@@ -164,7 +164,7 @@ extension L10n {
         "ownFile": ("ملف من مصروفي", "A Masroufi file"), "stmtFile": ("كشف حساب", "Bank statement"), "stmtOf": ("كشف حساب {b}", "{b} statement"),
         "newN": ("{n} جديدة", "{n} new"), "dupN": ("{n} موجودة أصلاً", "{n} already in"),
         "newSpend": ("مصاريف جديدة: {a} ر.ق", "New spending: QAR {a}"),
-        "balanceAll": ("مطابقة للرصيد في الكشف ({n}/{n}) ✓", "Matches the statement’s balance ({n}/{n}) ✓"),
+        "balanceAll": ("مطابقة للرصيد في الكشف ({n}/{n})", "Matches the statement’s balance ({n}/{n})"),
         "balanceSome": ("{n} عمليات ما طابقت الرصيد — راجعها قبل الإضافة", "{n} lines don’t match the balance — check them before adding"),
         "scannedWarn": ("الكشف صورة مو نص، قرأناه بالتصوير: تأكد من الأرقام.", "The statement is a picture, not text: we read it with the camera’s text reader, so check the numbers."),
         "tapToSkip": ("اضغط أي عملية عشان تشيلها من الإضافة.", "Tap any line to leave it out."),
