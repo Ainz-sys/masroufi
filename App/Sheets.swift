@@ -737,6 +737,12 @@ struct AddSheet: View {
             .background(p.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .environment(\.layoutDirection, .leftToRight)
             .padding(.horizontal, 18).padding(.top, 14)
+            if pasted.isEmpty {        // many messages in one go, from the Messages app
+                Label(store.t("pasteManyTip"), systemImage: "square.on.square")
+                    .font(.alx(13)).foregroundStyle(p.label2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 22).padding(.top, 10)
+            }
             if found.contains(where: { $0.0.date == nil }) { // older messages without a date: pick the day they happened
                 FieldBox(label: store.t("undatedDay")) {
                     DatePicker("", selection: $undatedDay, in: ...Date(), displayedComponents: .date).labelsHidden().tint(Tok.tint)

@@ -21,6 +21,7 @@ struct ImportSheet: View {
     @State private var wrongPassword = false
     @State private var result: ImportResult? = nil
     @State private var failure = ""
+    @State private var readingNow = 0          // which of several files is being read
 
     static var types: [UTType] {
         var t: [UTType] = [.pdf, .commaSeparatedText, .tabSeparatedText, .plainText, .spreadsheet, .image]
@@ -108,7 +109,9 @@ struct ImportSheet: View {
         VStack(spacing: 14) {
             Spacer()
             ProgressView().controlSize(.large).tint(Tok.tintInk)
-            Text(store.t("importReading", ["f": fileName])).font(.alx(15)).foregroundStyle(p.label2).multilineTextAlignment(.center).padding(.horizontal, 30)
+            Text(files.count > 1 && readingNow > 0 ? store.t("importReadingN", ["i": "\(readingNow)", "n": "\(files.count)"]) : store.t("importReading", ["f": fileName]))
+                .font(.alx(15)).foregroundStyle(p.label2).multilineTextAlignment(.center).padding(.horizontal, 30)
+                .contentTransition(.numericText())
             Spacer()
         }
     }
@@ -301,7 +304,8 @@ struct ImportSheet: View {
         let pw = password.isEmpty ? nil : password
         Task {
             do {
-                let r = try await Importer.readMany(batch, password: pw, existing: snapshot)
+                readingNow = 0
+                let r = try await Importer.readMany(batch, password: pw, existing: snapshot) { i in readingNow = i }
                 result = r
                 stage = .preview
             } catch ImportFailure.locked {

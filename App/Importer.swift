@@ -76,13 +76,15 @@ enum Importer {
 
     /// Several files at once (screenshots of each page, or a few statements): read one after another,
     /// each checked against what's in the app and what the earlier files already brought.
-    static func readMany(_ files: [(Data, String)], password: String?, existing: AppData) async throws -> ImportResult {
+    static func readMany(_ files: [(Data, String)], password: String?, existing: AppData,
+                         progress: ((Int) -> Void)? = nil) async throws -> ImportResult {
         guard files.count > 1 else { return try await read(files[0].0, name: files[0].1, password: password, existing: existing) }
         var seen = existing
         var all = ImportResult(kind: .statement, rows: [], bank: "", checked: 0, checkable: 0, scanned: false)
         var anyRead = false
         var kinds = Set<String>()
-        for (data, name) in files {
+        for (i, (data, name)) in files.enumerated() {
+            await MainActor.run { progress?(i + 1) }
             guard let r = try? await read(data, name: name, password: password, existing: seen) else {
                 if data.starts(with: [0x25, 0x50, 0x44, 0x46]), let doc = PDFDocument(data: data), doc.isLocked, password == nil || !doc.unlock(withPassword: password!) {
                     throw ImportFailure.locked
