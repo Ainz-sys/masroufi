@@ -334,6 +334,28 @@ enum Statement {
         return (t ? d : (cal.date(bySettingHour: 12, minute: 0, second: 0, of: d) ?? d), t)
     }
 
+    static let timeRE = try! NSRegularExpression(pattern: #"(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?![\d:])"#)
+
+    /// "POS 12/10/2026 14:22 CARREFOUR" → 14:22
+    static func timeIn(_ s: String) -> (Int, Int)? {
+        let ns = s as NSString
+        guard let m = timeRE.firstMatch(in: s, range: NSRange(location: 0, length: ns.length)),
+              let h = Int(ns.substring(with: m.range(at: 1))), let mi = Int(ns.substring(with: m.range(at: 2))) else { return nil }
+        return (h, mi)
+    }
+
+    static let openingWords = ["opening balance", "balance b/f", "balance brought forward", "brought forward", "previous balance", "opening bal",
+                               "الرصيد الافتتاحي", "رصيد افتتاحي", "الرصيد السابق", "رصيد سابق"]
+    static let amountTokenRE = try! NSRegularExpression(pattern: #"[-+]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{2}(?:\s?(?:cr|dr))?"#, options: [.caseInsensitive])
+
+    /// The last amount written in a line ("Opening balance 9,480.25 CR" → 9480.25).
+    static func lastMoney(in raw: String) -> Double? {
+        let s = SMSParser.normalize(raw), ns = s as NSString
+        guard let m = amountTokenRE.matches(in: s, range: NSRange(location: 0, length: ns.length)).last,
+              let v = money(ns.substring(with: m.range)) else { return nil }
+        return v.negative || v.marker == "dr" ? -v.value : v.value
+    }
+
     static let skipWords = ["opening balance", "closing balance", "balance brought forward", "brought forward", "carried forward", "balance b/f",
                             "balance c/f", "total", "subtotal", "الرصيد الافتتاحي", "رصيد افتتاحي", "الرصيد السابق", "رصيد سابق", "الرصيد الختامي", "المجموع"]
     static let creditWords = ["payment received", "payment - thank", "thank you", "refund", "reversal", "reversed", "cashback", "cash back", "salary",
@@ -362,6 +384,7 @@ enum Statement {
         var previous: [TCell] = []
         var undo: (index: Int, desc: [String])? = nil      // the last line glued to a transaction, in case it was half a header
         var previousWasHeader = false
+        var opening: Double? = nil      // "Opening balance 9,480.25": lets the first line be checked too
         func hasValues(_ l: [TCell]) -> Bool { l.contains { money($0.text) != nil || date($0.text, dayFirst: dayFirst) != nil } }
         for line in lines {
             defer { previous = line }
@@ -375,6 +398,11 @@ enum Statement {
                 continue
             }
             undo = nil
+            if opening == nil, drafts.isEmpty {
+                let joined = line.map(\.text).joined(separator: " ")
+                let fj = Importer.fold(joined)
+                if Statement.openingWords.contains(where: { fj.contains($0) }), let v = lastMoney(in: joined) { opening = v }
+            }
             guard let h = header else { continue }
             var dateCell: (Date, Bool)? = nil
             var desc: [String] = []
@@ -437,8 +465,31 @@ enum Statement {
         // chronological order to read the running balance
         let ascending = (drafts.first?.date ?? Date()) <= (drafts.last?.date ?? Date())
         let chrono: [Draft] = ascending ? drafts : Array(drafts.reversed())
+        // which way the balance moves when money goes out: down for accounts, up for credit cards
+        func explicitKind(_ dr: Draft) -> TxKind? {
+            if let db = dr.debit, db > 0 { return .debit }
+            if let cr = dr.credit, cr > 0 { return .credit }
+            if let a = dr.amount {
+                if let mk = a.2 { return mk == "cr" ? .credit : .debit }
+                if negatives > 0 && positives > 0 { return a.1 == negativeIsDebit ? .debit : .credit }
+            }
+            return nil
+        }
+        var agree = 0, disagree = 0
+        var pb: Double? = opening
+        for dr in chrono {
+            guard let bal = dr.balance else { continue }
+            if let prev = pb, let k = explicitKind(dr), abs(bal - prev) > 0.001 {
+                if (bal - prev > 0) == (k == .credit) { agree += 1 } else { disagree += 1 }
+            }
+            pb = bal
+        }
+        let foldedText = Importer.fold(String(text.prefix(3000)))
+        let cardText = ["credit card", "card statement", "بطاقة ائتمان", "بطاقة الائتمان"].contains { foldedText.contains($0) }
+        let inverted = disagree > agree || (agree == 0 && disagree == 0 && cardText)
+
         var rows: [ImportRow] = []
-        var prevBalance: Double? = nil
+        var prevBalance: Double? = opening
         var checked = 0, checkable = 0
         for dr in chrono {
             let descText = dr.desc.joined(separator: " ").replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces)
@@ -458,13 +509,15 @@ enum Statement {
                     checkable += 1
                     let delta = bal - prev
                     if abs(abs(delta) - value) < 0.011 {
-                        kind = delta > 0 ? .credit : .debit     // the balance settles which way the money went
+                        kind = (delta > 0) != inverted ? .credit : .debit     // the balance settles which way the money went
                         ok = true; checked += 1
                     } else { ok = false }
                 }
                 prevBalance = bal
             }
-            var row = ImportRow(date: dr.date, hasTime: dr.hasTime, amountHome: (value * 100).rounded() / 100, amount: value, kind: kind,
+            var when = dr.date, timed = dr.hasTime
+            if !timed, let t = Statement.timeIn(descText), let d = Calendar.current.date(bySettingHour: t.0, minute: t.1, second: 0, of: dr.date) { when = d; timed = true }
+            var row = ImportRow(date: when, hasTime: timed, amountHome: (value * 100).rounded() / 100, amount: value, kind: kind,
                                 merchant: merchant(from: descText), raw: descText)
             row.bank = bank
             row.balance = dr.balance
@@ -637,7 +690,14 @@ enum PDFTable {
     struct Glyph {
         var ch: String; var rect: CGRect
         var core: Bool { ch.unicodeScalars.first.map { CharacterSet.alphanumerics.contains($0) } ?? false }
-        var arabic: Bool { ch.unicodeScalars.contains { u in (0x0600...0x06FF).contains(u.value) || (0xFB50...0xFDFF).contains(u.value) || (0xFE70...0xFEFF).contains(u.value) } }
+        /// Arabic letters (not Arabic digits, which run left to right like any number)
+        var arabic: Bool {
+            ch.unicodeScalars.contains { u in
+                let v = u.value
+                if (0x0660...0x066D).contains(v) || (0x06F0...0x06F9).contains(v) { return false }
+                return (0x0600...0x06FF).contains(v) || (0xFB50...0xFDFF).contains(v) || (0xFE70...0xFEFF).contains(v)
+            }
+        }
     }
 
     /// Set by the screenshot test to see how a page was read.
