@@ -1,3 +1,4 @@
+import UIKit
 import Foundation
 
 /// Screenshot mode for the simulator (`-masroufiDemo <screen> -masroufiLang ar|en -masroufiBG wine|navy|graphite`).
