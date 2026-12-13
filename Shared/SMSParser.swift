@@ -95,7 +95,7 @@ enum SMSParser {
     static let balBeforeRE = rx(#"(?:new\s+balance|avl\.?\s*bal(?:ance)?|available\s+(?:balance|limit|amount)|available|current\s+balance|closing\s+balance|ledger\s+balance|bal(?:ance)?|الرصيد(?:\s+(?:المتاح|المتوفر|الحالي|الجديد|المتبقي))?|رصيدك(?:\s+(?:المتاح|الحالي))?|المتاح|رصيد)\s*(?:is|:|=|-|هو)?\s*$"#)
     static let limitBeforeRE = rx(#"(?:limit|الحد)\s*(?:is|:)?\s*$"#)
 
-    static let stopEN = #"(?:on|from|using|with|via|dated?|for|credit\s+limit|limit\b|new\s+balance|avl|available|bal(?:ance)?\b|ref|reference|if\s+you|card|account|acct|a/c|thank|call|txn|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|qar\b|qr\b|usd\b|at\s+\d)"#
+    static let stopEN = #"(?:current\s+account|savings?\s+account|to\s+(?:current|saving|your|card|account|a/c)\b|on|from|using|with|via|dated?|for|credit\s+limit|limit\b|new\s+balance|avl|available|bal(?:ance)?\b|ref|reference|if\s+you|card|account|acct|a/c|thank|call|txn|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|qar\b|qr\b|usd\b|at\s+\d)"#
     static let merchantEN: [NSRegularExpression] = [
         rx(#"\b(?:at|@)\s+(.+?)(?=\s+"# + stopEN + #"|[.,;:!]\s|[;!]|$)"#),
         rx(#"\b(?:paid\s+to|payment\s+to|transfer(?:red)?\s+to|sent\s+to|to)\s+(.+?)(?=\s+"# + stopEN + #"|[.,;:!]\s|[;!]|$)"#),
@@ -109,7 +109,8 @@ enum SMSParser {
     ]
     static let latin3RE = rx("[A-Za-z]{3}")
     static let latinRE = rx("[A-Za-z]")
-    static let badStartRE = rx(#"^(?:your|the|you|card|account|qar|\d)"#)
+    // "THE TURKISH BARBER" and "The Landmark" are shops; "the card…", "your account…" aren't
+    static let badStartRE = rx(#"^(?:(?:your|you|card|account|acct|qar)\b|the\s+(?:card|account|amount|transaction|bank)\b|\d)"#)
     static let atmRE = rx(#"\batm\b|سحب\s+نقدي|صراف|cash\s*withdrawal"#)
     static let cardRE = rx(#"(?:card|بطاقة|بطاقتك)[^0-9*xX•]{0,24}(?:ending\s+(?:with\s+)?|no\.?\s*|المنتهية\s*(?:ب|بـ)?\s*|رقم\s*)?[*xX•.]*\s?(\d{1,4})\b"#)
     static let accountRE = rx(#"(?:account|acct|a/c|حساب|حسابك)[^0-9*xX]{0,24}[0-9*xX]*?(\d{3,4})\b"#)
@@ -181,6 +182,11 @@ enum SMSParser {
         m = rx(#"\s+-\s+"#).replace(m, with: " · ")
         m = m.replacingOccurrences(of: "*", with: " ")
         m = spacesRE.replace(m, with: " ").trimmingCharacters(in: .whitespaces)
+        // "The Landmark London London" → one London; "WOQOD · Al Khor PS D" → no stray letter at the end
+        var ws = m.split(separator: " ").map(String.init)
+        ws = ws.enumerated().filter { i, w in i == 0 || w.lowercased() != ws[i - 1].lowercased() }.map(\.element)
+        if ws.count > 2, let last = ws.last, last.count == 1, last.first?.isLetter == true { ws.removeLast() }
+        m = ws.joined(separator: " ")
         guard latinRE.test(m) else { return m }
         let keepUpper: Set<String> = ["AL", "EL", "THE", "AND", "OF", "CITY", "MALL"]
         let words = m.split(separator: " ").map { w -> String in
