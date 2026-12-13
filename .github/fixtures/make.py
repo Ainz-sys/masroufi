@@ -407,5 +407,32 @@ open(os.path.join(HERE, "paste", "forwarded.txt"), "w").write("\n".join([
 expected["forwarded.txt"] = [["2026-12-12", 23.00, "D", "pi coffee", "09:41"], ["2026-12-12", 12.00, "D", "karak", "10:05"],
     ["2026-12-12", 12.00, "D", "karak", "16:30"], ["2026-12-11", 150.00, "D", "woqod", "13:15"], ["2026-12-09", 58.73, "D", "groep", "12:32"],
     ["2026-12-01", 18500.00, "C", "", ""]]
+# QIB messages as a sorting tool copies them: one after another, each ending with its own date line
+def qib_debit(amt, cur, card, merchant, bal, when):
+    return f"Debit transaction of {cur} {amt} from Card ***{card} at {merchant}          44290000 from Current Account 01***050048\nNew Balance: QAR {bal}\nIf you suspect this transaction call 44192022\n{when}"
+def qib_cc(amt, cur, merchant, limit, when):
+    return f"Credit Card **6491\nTransaction of {cur} {amt}\nAt {merchant}\nCredit Limit: QAR {limit}\nFor assistance 44448444\n{when}"
+qib_msgs = [
+    qib_debit("10.00", "QAR", "5", "QATAR CHARITY", "12,114.49", "01/12/26 12:39"),
+    qib_cc("17.00", "GBP", "THE TURKISH BARBER NEWCASTLE UPO", "1,437.49", "01/12/26 15:05"),
+    qib_debit("37.20", "QAR", "7335", "SumUp  *Secrettaart Gateshead", "11,380.97", "01/12/26 17:38"),
+    qib_debit("1,960.09", "QAR", "7335", "The Landmark London London", "9,420.88", "01/12/26 17:54"),
+    qib_cc("10.98", "GBP", "TESCO STORES 2341 NEWCASTLE", "1,383.95", "01/12/26 18:20"),
+    qib_cc("10.98", "GBP", "TESCO STORES 2341 NEWCASTLE", "1,330.41", "02/12/26 09:10"),
+    qib_debit("33.00", "QAR", "5", "SNOONU", "9,387.88", "02/12/26 13:02"),
+    qib_debit("33.00", "QAR", "5", "SNOONU", "9,354.88", "02/12/26 19:45"),
+    qib_debit("14.95", "EUR", "7335", "NS GROEP N.V. Utrecht", "9,296.11", "05/12/26 12:32"),
+    "Credit transaction of QAR 45.45 to Card ***7335 from UBER *TRIP to Current Account 01***050048\nNew Balance: QAR 9,341.56\nIf you suspect this transaction call 44192022\n06/12/26 10:00",
+]
+open(os.path.join(HERE, "paste", "qib_sorted.txt"), "w").write("\n".join(qib_msgs) + "\n")
+qib_expect = [["2026-12-01", 10.00, "D", "charity", "12:39"], ["2026-12-01", "GBP 17.00", "D", "turkish", "15:05"],
+    ["2026-12-01", 37.20, "D", "sumup", "17:38"], ["2026-12-01", 1960.09, "D", "landmark", "17:54"],
+    ["2026-12-01", "GBP 10.98", "D", "tesco", "18:20"], ["2026-12-02", "GBP 10.98", "D", "tesco", "09:10"],
+    ["2026-12-02", 33.00, "D", "snoonu", "13:02"], ["2026-12-02", 33.00, "D", "snoonu", "19:45"],
+    ["2026-12-05", "EUR 14.95", "D", "groep", "12:32"], ["2026-12-06", 45.45, "C", "uber", "10:00"]]
+expected["qib_sorted.txt"] = qib_expect
+open(os.path.join(HERE, "paste", "qib_months.txt"), "w").write("\n".join(["نوفمبر 2026 (1)",
+    qib_debit("150.00", "QAR", "5", "WOQOD - AL KHOR PS D", "12,124.49", "30/11/26 21:40"), "ديسمبر 2026 (10)"] + qib_msgs) + "\n")
+expected["qib_months.txt"] = [["2026-11-30", 150.00, "D", "woqod", "21:40"]] + qib_expect
 json.dump(expected, open(os.path.join(HERE, "expected.json"), "w"), ensure_ascii=False, indent=0)
 print("sms ok")

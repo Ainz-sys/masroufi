@@ -84,7 +84,7 @@ enum SMSParser {
 
     static let skipRE = rx(#"\b(?:otp|one[\s-]?time\s+(?:password|passcode|pin)|verification\s+code|activation\s+code|do\s+not\s+share|never\s+share)\b|رمز\s+(?:التحقق|التفعيل|الدخول|سري)|كلمة\s+(?:المرور|السر)\s+لمرة|لا\s+تشارك"#)
     static let declinedRE = rx(#"\b(?:declined|unsuccessful|failed|rejected|insufficient|not\s+(?:been\s+)?(?:processed|completed|approved)|could\s+not)\b|مرفوض|رفض|لم\s+تتم|لم\s+يتم|غير\s+ناجح|فشل|رصيد\s+غير\s+كاف"#)
-    static let creditRE = rx(#"\b(?:credited|credit(?!\s*card)(?:ed)?\s+(?:of|to|in)|deposit(?:ed)?|received|salary|refund(?:ed)?|reversal|reversed|cash\s*back|inward|transfer\s+from|added\s+to)\b|إيداع|ايداع|أودع|اودع|تمت?\s+إضافة|اضافة\s+مبلغ|راتب|استرداد|استرجاع|مرتجع|حوالة\s+واردة|تحويل\s+وارد|دائن"#)
+    static let creditRE = rx(#"\b(?:credited|credit(?!\s*card)(?:ed)?\s+(?:of|to|in|transaction)|deposit(?:ed)?|received|salary|refund(?:ed)?|reversal|reversed|cash\s*back|inward|transfer\s+from|added\s+to)\b|إيداع|ايداع|أودع|اودع|تمت?\s+إضافة|اضافة\s+مبلغ|راتب|استرداد|استرجاع|مرتجع|حوالة\s+واردة|تحويل\s+وارد|دائن"#)
     static let debitRE = rx(#"\b(?:debit(?:ed)?|purchase[sd]?|spent|paid|payment|withdrawn|withdrawal|atm|pos|used\s+(?:for|at)|charged|transfer(?:red)?\s+to|sent\s+to|outward|deducted)\b|شراء|مشتريات|خصم|سحب|دفع|سداد|مدين|حوالة\s+صادرة|تحويل\s+صادر|استخدام\s+بطاقت|تم\s+استخدام"#)
     static let promoRE = rx(#"\b(?:offer|promo|discount|win|enjoy|get\s+\d+%|cashback\s+up\s+to|apply\s+now|click|visit)\b|عرض|خصم\s+\d+\s?%|اربح|استمتع|سارع"#)
     static let reversalRE = rx(#"\b(?:refund(?:ed)?|reversal|reversed|chargeback)\b|استرداد|استرجاع|مسترد|مرتجع|عكس\s+(?:عملية|مبلغ|العملية)|عملية\s+عكسية"#)
@@ -95,7 +95,7 @@ enum SMSParser {
     static let balBeforeRE = rx(#"(?:new\s+balance|avl\.?\s*bal(?:ance)?|available\s+(?:balance|limit|amount)|available|current\s+balance|closing\s+balance|ledger\s+balance|bal(?:ance)?|الرصيد(?:\s+(?:المتاح|المتوفر|الحالي|الجديد|المتبقي))?|رصيدك(?:\s+(?:المتاح|الحالي))?|المتاح|رصيد)\s*(?:is|:|=|-|هو)?\s*$"#)
     static let limitBeforeRE = rx(#"(?:limit|الحد)\s*(?:is|:)?\s*$"#)
 
-    static let stopEN = #"(?:on|from|using|with|via|dated?|for|new\s+balance|avl|available|bal(?:ance)?\b|ref|reference|if\s+you|card|account|acct|a/c|thank|call|txn|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|qar\b|qr\b|usd\b|at\s+\d)"#
+    static let stopEN = #"(?:on|from|using|with|via|dated?|for|credit\s+limit|limit\b|new\s+balance|avl|available|bal(?:ance)?\b|ref|reference|if\s+you|card|account|acct|a/c|thank|call|txn|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|qar\b|qr\b|usd\b|at\s+\d)"#
     static let merchantEN: [NSRegularExpression] = [
         rx(#"\b(?:at|@)\s+(.+?)(?=\s+"# + stopEN + #"|[.,;:!]\s|[;!]|$)"#),
         rx(#"\b(?:paid\s+to|payment\s+to|transfer(?:red)?\s+to|sent\s+to|to)\s+(.+?)(?=\s+"# + stopEN + #"|[.,;:!]\s|[;!]|$)"#),
@@ -342,7 +342,8 @@ enum SMSParser {
         let chunks = blankLineRE.replace(text, with: "\u{1E}").components(separatedBy: "\u{1E}")
         var out: [(String, Int)] = []
         for (ci, c) in chunks.enumerated() {
-            for block in splitByLines(c) {
+            for (block, whole) in splitByLines(c) {
+                if whole { out.append((block, ci)); continue }      // already one message each (cut at its date line)
                 let ns = block as NSString
                 var prev = 0
                 for st in splitRE.all(block).map({ $0.range.location }) where st > prev {
@@ -365,9 +366,36 @@ enum SMSParser {
         }.count
     }
 
-    static func splitByLines(_ chunk: String) -> [String] {
-        let lines = chunk.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        guard lines.count > 1, txAmountCount(chunk) > 1 else { return [chunk] }
+    /// A line that is only a date and time ("01/12/26 12:39"): many banks (QIB…) end every message with one.
+    static let dateLineRE = rx(#"^\s*\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}(?:[\sT,]+\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm|ص|م)?)?\s*$"#)
+    /// A heading a sorting tool may put between months ("ديسمبر 2026", "December 2026 (45)").
+    static let monthHeaderRE = rx(#"^[\s\-–—•#*=|]*(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|يناير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يوليو|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر|كانون|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين)\s*\d{0,4}[\s\-–—•#*=|()\d]*(?:رسالة|رسائل|messages?)?[\s()\d]*$"#)
+
+    /// Pieces of a block, each with whether it is surely one whole message (then it isn't cut further).
+    static func splitByLines(_ chunk: String) -> [(String, Bool)] {
+        let lines = chunk.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !monthHeaderRE.test(normalize($0)) }
+        guard lines.count > 1, txAmountCount(chunk) > 1 else { return [(lines.joined(separator: "\n"), false)] }
+        // 0. every message carries its date on a line of its own: cut there (after it, or before it when dates come first)
+        let isDate = lines.map { dateLineRE.test(normalize($0)) }
+        if isDate.filter({ $0 }).count >= 2 {
+            var parts: [[String]] = []
+            if isDate[0] {
+                for (l, d) in zip(lines, isDate) { if d || parts.isEmpty { parts.append([l]) } else { parts[parts.count - 1].append(l) } }
+            } else {
+                var cur: [String] = []
+                for (l, d) in zip(lines, isDate) {
+                    cur.append(l)
+                    if d { parts.append(cur); cur = [] }
+                }
+                if !cur.isEmpty {
+                    if txAmountCount(cur.joined(separator: " ")) > 0 || parts.isEmpty { parts.append(cur) } else { parts[parts.count - 1] += cur }
+                }
+            }
+            if parts.count > 1, parts.filter({ txAmountCount($0.joined(separator: " ")) >= 1 }).count >= 2 {
+                return parts.map { ($0.joined(separator: "\n"), true) }
+            }
+        }
         func firstWord(_ l: String) -> String { String(l.split(separator: " ").first ?? "").lowercased() }
         // a piece only counts as a message of its own with an amount and a word saying money went out or came in
         // ("Amount: EUR 14.95" over "Amount in QAR: 58.73" is one message, not two)
@@ -381,12 +409,12 @@ enum SMSParser {
             var parts: [[String]] = []
             for l in lines { if firstWord(l) == head || parts.isEmpty { parts.append([l]) } else { parts[parts.count - 1].append(l) } }
             if parts.count > 1, parts.allSatisfy({ standalone($0.joined(separator: " ")) }) {
-                return parts.map { $0.joined(separator: "\n") }
+                return parts.map { ($0.joined(separator: "\n"), false) }
             }
         }
         // 2. one message per line
-        if lines.allSatisfy(standalone) { return lines }
-        return [chunk]
+        if lines.allSatisfy(standalone) { return lines.map { ($0, false) } }
+        return [(lines.joined(separator: "\n"), false)]
     }
 
     static func isArabicText(_ s: String) -> Bool {
