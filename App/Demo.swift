@@ -36,7 +36,7 @@ enum Demo {
     static var pasteText: String? {
         switch screen {
         case "ob1": return sms
-        case "add-paste": return "Purchase of QAR 64.00 at SNOONU DOHA using card ***5 on 17/11/2026 13:20\n\nCBQ: Purchase of QAR 45.50 with Card ending 1234 at TALABAT on 05-Dec-2026 21:14\n\nتم خصم مبلغ 92.25 ر.ق من بطاقتك المنتهية بـ 1234 لدى لولو هايبرماركت بتاريخ 9 ديسمبر 2026 الساعة 7:40 م\n\nDebit card ***5 used for QAR 12.00 at KARAK HOUSE"
+        case "add-paste": return "Purchase of QAR 64.00 at SNOONU DOHA using card ***5 on 17/11/2026 13:20\n\nCBQ: Purchase of QAR 45.50 with Card ending 1234 at TALABAT on 05-Dec-2026 21:14\n\nتم خصم مبلغ 92.25 ر.ق من بطاقتك المنتهية بـ 1234 لدى لولو هايبرماركت بتاريخ 9 ديسمبر 2026 الساعة 7:40 م\n\nDebit card ***5 used for QAR 12.00 at KARAK HOUSE\n\nYour OTP for the online purchase is 482913. Do not share it."
         default: return nil
         }
     }

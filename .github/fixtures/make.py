@@ -437,7 +437,7 @@ expected["qib_months.txt"] = [["2026-11-30", 150.00, "D", "woqod", "21:40"]] + q
 # a message without its own date line next to one with it, a declined one and a code
 open(os.path.join(HERE, "paste", "qib_mixed.txt"), "w").write("\n".join([
     qib_debit("10.00", "QAR", "5", "QATAR CHARITY", "12,114.49", "01/12/26 12:39"),
-    "Credit Card **6491\nPayment of QAR 500.00 received on 03/12/2026. Thank you",
+    "Credit Card **6491\nRefund of QAR 500.00 from IKEA DOHA on 03/12/2026",
     qib_debit("37.20", "QAR", "7335", "SumUp  *Secrettaart Gateshead", "11,380.97", "03/12/26 14:10"),
     "Your OTP for the transaction of GBP 25.00 at ASOS is 482913. Do not share it.\n04/12/26 20:10",
     "Credit Card **6491\nTransaction of GBP 25.00 at ASOS declined due to insufficient limit\nFor assistance 44448444\n04/12/26 20:11",
