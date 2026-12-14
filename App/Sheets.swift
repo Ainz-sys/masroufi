@@ -791,7 +791,8 @@ struct PastePreview: View {
     var undated: Date? = nil
     var body: some View {
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let found = Ledger.parseMany(text)
+            let result = Ledger.parseManyDetailed(text)
+            let found = result.found
             if found.isEmpty {
                 Text(store.t("notFound")).font(.alx(13.5)).foregroundStyle(p.label2).padding(.horizontal, 22).padding(.top, 10)
             } else {
@@ -816,6 +817,29 @@ struct PastePreview: View {
                         }
                     }
                 }
+            }
+            // messages that gave no transaction, with the reason, so none goes missing unseen
+            if !result.skipped.isEmpty {
+                SectionHeader(store.t("skippedT", ["n": "\(result.skipped.count)"]), strong: false)
+                SurfaceGroup {
+                    ForEach(Array(result.skipped.enumerated()), id: \.offset) { item in
+                        if item.offset > 0 { RowDivider() }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label(store.t(item.element.1), systemImage: "exclamationmark.circle")
+                                .font(.alx(13, .semibold)).foregroundStyle(Tok.warning)
+                            Text(item.element.0)
+                                .font(.system(size: 13)).foregroundStyle(p.label2)
+                                .lineLimit(6)
+                                .textSelection(.enabled)
+                                .environment(\.layoutDirection, .leftToRight)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(14)
+                    }
+                }
+                Text(store.t("skippedHint")).font(.alx(12.5)).foregroundStyle(p.label3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 22).padding(.top, 6)
             }
         }
     }

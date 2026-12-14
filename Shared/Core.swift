@@ -632,12 +632,22 @@ enum Ledger {
         return r
     }
 
-    static func parseMany(_ text: String) -> [(ParsedSMS, String)] {
+    static func parseMany(_ text: String) -> [(ParsedSMS, String)] { parseManyDetailed(text).found }
+
+    /// The transactions in a pasted text, and the messages that gave none with the reason (a string key).
+    static func parseManyDetailed(_ text: String) -> (found: [(ParsedSMS, String)], skipped: [(String, String)]) {
         var seen = Set<String>()
         var out: [(ParsedSMS, String)] = []
+        var skipped: [(String, String)] = []
         var lastBlock = -1
-        for (m, block) in SMSParser.splitMessagesIndexed(text) {
-            guard !seen.contains(m), let p = SMSParser.parse(m) else { continue }
+        for (m, block, whole) in SMSParser.splitMessagesDetailed(text) {
+            if seen.contains(m) { skipped.append((m, "skipDup")); continue }
+            guard let p = SMSParser.parse(m) else {
+                let why = SMSParser.whyNot(m)
+                // loose pieces of a cut-up message aren't messages; anything else that gave nothing is shown
+                if whole || why != "skipNoAmount" { skipped.append((m, why)) }
+                continue
+            }
             seen.insert(m)
             // the Arabic and English halves of one bilingual message are one transaction
             if block == lastBlock, let last = out.last, SMSParser.sameBilingual(last.0, last.1, p, m) {
@@ -647,7 +657,7 @@ enum Ledger {
             out.append((p, m))
             lastBlock = block
         }
-        return out
+        return (out, skipped)
     }
 
     /// 80% / 100% of the monthly budget, and of each category's monthly budget. Each alert fires once per budget month.

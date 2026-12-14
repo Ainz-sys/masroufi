@@ -344,22 +344,58 @@ enum SMSParser {
     /// Messages forwarded together from the Messages app arrive one per line, not between blank lines:
     /// a block holding several amounts is also cut where its lines start again the way its first line starts,
     /// or else at each line that brings a new amount.
-    static func splitMessagesIndexed(_ text: String) -> [(String, Int)] {
+    static func splitMessagesIndexed(_ text: String) -> [(String, Int)] { splitMessagesDetailed(text).map { ($0.0, $0.1) } }
+
+    /// Cuts a text where splitRE says a new message starts.
+    static func cutAtStarts(_ block: String) -> [String] {
+        let ns = block as NSString
+        var out: [String] = []
+        var prev = 0
+        for st in splitRE.all(block).map({ $0.range.location }) where st > prev {
+            out.append(ns.substring(with: NSRange(location: prev, length: st - prev)))
+            prev = st
+        }
+        out.append(ns.substring(from: prev))
+        return out
+    }
+
+    /// Each message, the block it came from, and whether it is surely a whole message (cut at its own date line).
+    static func splitMessagesDetailed(_ text: String) -> [(String, Int, Bool)] {
         let chunks = blankLineRE.replace(text, with: "\u{1E}").components(separatedBy: "\u{1E}")
-        var out: [(String, Int)] = []
+        var out: [(String, Int, Bool)] = []
         for (ci, c) in chunks.enumerated() {
             for (block, whole) in splitByLines(c) {
-                if whole { out.append((block, ci)); continue }      // already one message each (cut at its date line)
-                let ns = block as NSString
-                var prev = 0
-                for st in splitRE.all(block).map({ $0.range.location }) where st > prev {
-                    out.append((ns.substring(with: NSRange(location: prev, length: st - prev)), ci))
-                    prev = st
+                if whole {
+                    // two messages can still share a piece when one of them has no date line of its own:
+                    // cut where a message starts, keeping lines without an amount (limit, date) with their message
+                    let pieces = cutAtStarts(block)
+                    if pieces.filter({ txAmountCount($0) >= 1 }).count >= 2 {
+                        var merged: [String] = []
+                        for pc in pieces {
+                            if merged.isEmpty || (txAmountCount(pc) >= 1 && txAmountCount(merged[merged.count - 1]) >= 1) { merged.append(pc) }
+                            else { merged[merged.count - 1] += "\n" + pc }
+                        }
+                        out += merged.map { ($0, ci, true) }
+                    } else {
+                        out.append((block, ci, true))
+                    }
+                    continue
                 }
-                out.append((ns.substring(from: prev), ci))
+                out += cutAtStarts(block).map { ($0, ci, false) }
             }
         }
-        return out.map { ($0.0.trimmingCharacters(in: .whitespacesAndNewlines), $0.1) }.filter { $0.0.count > 12 }
+        return out.map { ($0.0.trimmingCharacters(in: .whitespacesAndNewlines), $0.1, $0.2) }.filter { $0.0.count > 12 }
+    }
+
+    /// Why a message gave no transaction (shown under the pasted messages, so none goes missing unseen).
+    static func whyNot(_ raw: String) -> String {
+        let s = normalize(raw)
+        if skipRE.test(s) { return "skipOTP" }
+        if declinedRE.test(s) { return "skipDeclined" }
+        if pairRE.all(s).isEmpty { return "skipNoAmount" }
+        if txAmountCount(raw) == 0 { return "skipBalance" }
+        if promoRE.test(s) && !strongRE.test(s) { return "skipPromo" }
+        return "skipUnknown"
     }
 
     /// How many money amounts in a text are the transaction's (not a balance or a limit).

@@ -434,5 +434,15 @@ expected["qib_sorted.txt"] = qib_expect
 open(os.path.join(HERE, "paste", "qib_months.txt"), "w").write("\n".join(["نوفمبر 2026 (1)",
     qib_debit("150.00", "QAR", "5", "WOQOD - AL KHOR PS D", "12,124.49", "30/11/26 21:40"), "ديسمبر 2026 (10)"] + qib_msgs) + "\n")
 expected["qib_months.txt"] = [["2026-11-30", 150.00, "D", "woqod", "21:40"]] + qib_expect
+# a message without its own date line next to one with it, a declined one and a code
+open(os.path.join(HERE, "paste", "qib_mixed.txt"), "w").write("\n".join([
+    qib_debit("10.00", "QAR", "5", "QATAR CHARITY", "12,114.49", "01/12/26 12:39"),
+    "Credit Card **6491\nPayment of QAR 500.00 received on 03/12/2026. Thank you",
+    qib_debit("37.20", "QAR", "7335", "SumUp  *Secrettaart Gateshead", "11,380.97", "03/12/26 14:10"),
+    "Your OTP for the transaction of GBP 25.00 at ASOS is 482913. Do not share it.\n04/12/26 20:10",
+    "Credit Card **6491\nTransaction of GBP 25.00 at ASOS declined due to insufficient limit\nFor assistance 44448444\n04/12/26 20:11",
+    qib_cc("17.00", "GBP", "THE TURKISH BARBER NEWCASTLE UPO", "1,437.49", "05/12/26 16:00")]) + "\n")
+expected["qib_mixed.txt"] = [["2026-12-01", 10.00, "D", "charity", "12:39"], ["2026-12-03", 500.00, "C", "", ""],
+    ["2026-12-03", 37.20, "D", "sumup", "14:10"], ["2026-12-05", "GBP 17.00", "D", "turkish", "16:00"]]
 json.dump(expected, open(os.path.join(HERE, "expected.json"), "w"), ensure_ascii=False, indent=0)
 print("sms ok")

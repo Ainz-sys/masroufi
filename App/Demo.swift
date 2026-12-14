@@ -202,8 +202,10 @@ enum Demo {
         for f in ((try? fm.contentsOfDirectory(atPath: pasteDir.path)) ?? []).sorted() {
             guard let text = try? String(contentsOf: pasteDir.appendingPathComponent(f), encoding: .utf8) else { continue }
             out += "## \(f)\n"
-            let found = Ledger.parseMany(text)
-            out += "RESULT kind=paste rows=\(found.count)\n"
+            let detailed = Ledger.parseManyDetailed(text)
+            let found = detailed.found
+            out += "RESULT kind=paste rows=\(found.count) skipped=\(detailed.skipped.count)\n"
+            for (m, why) in detailed.skipped { out += "SKIP|\(why)|\(m.replacingOccurrences(of: "\n", with: " / "))\n" }
             for (p, raw) in found {
                 let tx = Ledger.transaction(from: p, raw: raw, data: AppData(), now: Date(), live: false)
                 out += "ROW|\(df.string(from: tx.date))|\(tx.noTime ? 0 : 1)|\(tx.kind == .credit ? "C" : "D")|\(String(format: "%.2f", tx.amountHome))|\(tx.currency) \(String(format: "%.2f", tx.amount))|\(tx.merchant)|\(raw.replacingOccurrences(of: "\n", with: " / "))|-|-|\(tx.card)|inc=1\n"
