@@ -93,14 +93,14 @@ jobs:
           shoot "$UDID" import-test en navy import-test
           for i in $(seq 1 120); do grep -q DONE "$DATA/Documents/importdump.txt" 2>/dev/null && break; sleep 2; done
           cp "$DATA/Documents/importdump.txt" shots/ 2>/dev/null || echo "no dump" > shots/importdump.txt
-          for s in analytics analytics-prev analytics-year analytics-year-trends analytics-year-cal analytics-trends; do
+          for s in import-pdf import add-paste receipt-test settings-cur txs detail today analytics analytics-year; do
             shoot "$UDID" "$s" ar wine "$s"
           done
-          for s in analytics-year; do shoot "$UDID" "$s" en navy "en-$s"; done
+          for s in import-pdf add-paste analytics-year; do shoot "$UDID" "$s" en navy "en-$s"; done
           SMALL=$(python3 .github/pick_sim.py small)
           if [ -n "$SMALL" ]; then
             prep "$SMALL"
-            for s in analytics analytics-year; do shoot "$SMALL" "$s" ar wine "small-$s"; done
+            for s in import add-paste analytics; do shoot "$SMALL" "$s" ar wine "small-$s"; done
           fi
           xcrun simctl list devices booted > shots/devices.txt
       - name: Publish screenshots on the "shots" branch
