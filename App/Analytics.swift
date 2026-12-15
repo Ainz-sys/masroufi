@@ -8,11 +8,11 @@ struct AnalyticsScreen: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav
     @Environment(\.palette) private var p
-    @State private var seg = Demo.screen.hasSuffix("trends") ? 1 : (Demo.screen.hasSuffix("-cal") ? 2 : 0)
+    @State private var seg = (Demo.screen ?? "").hasSuffix("trends") ? 1 : ((Demo.screen ?? "").hasSuffix("-cal") ? 2 : 0)
     @State private var selectedDay: Date? = Demo.screen == "analytics-cal"
         ? Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: Date())) : nil
     /// Which stretch of time: a budget month (this one, or `offset` months back) or a calendar year.
-    @State private var yearMode = Demo.screen.hasPrefix("analytics-year")
+    @State private var yearMode = (Demo.screen ?? "").hasPrefix("analytics-year")
     @State private var offset = Demo.screen == "analytics-prev" ? 1 : 0
 
     struct Span { var start: Date; var end: Date; var ref: Date; var current: Bool; var label: String; var sub: String; var year: Bool }
@@ -62,43 +62,49 @@ struct AnalyticsScreen: View {
     /// Month | Year, and back / forward through time.
     func periodBar(_ sp: Span, canGoBack: Bool) -> some View {
         HStack(spacing: 10) {
-            HStack(spacing: 2) {
-                ForEach([false, true], id: \.self) { y in
-                    Button {
-                        guard yearMode != y else { return }
-                        UISelectionFeedbackGenerator().selectionChanged()
-                        withAnimation(.easeOut(duration: 0.2)) { yearMode = y; offset = 0; selectedDay = nil }
-                    } label: {
-                        Text(store.t(y ? "pYear" : "pMonth")).font(.alx(14, .semibold))
-                            .foregroundStyle(yearMode == y ? Color.white : p.label2)
-                            .padding(.horizontal, 14).frame(height: 34)
-                            .background(Capsule().fill(yearMode == y ? Tok.tint : Color.clear))
-                    }
-                    .buttonStyle(PressStyle())
-                }
-            }
-            .padding(3)
-            .background(Capsule().fill(p.surface))
+            modeToggle
             Spacer(minLength: 4)
-            Button { step(1) } label: {
-                Image(systemName: "chevron.backward").font(.system(size: 15, weight: .bold))
-                    .frame(width: 40, height: 40).background(Circle().fill(p.surface))
-                    .foregroundStyle(canGoBack ? p.label : p.label3)
-            }
-            .buttonStyle(PressStyle()).disabled(!canGoBack)
-            .accessibilityLabel(Text(store.t(yearMode ? "prevYear" : "prevMonth")))
+            arrow("chevron.backward", enabled: canGoBack, label: yearMode ? "prevYear" : "prevMonth") { step(1) }
             Text(sp.label).font(.alx(16, .bold)).foregroundStyle(p.label).monospacedDigit()
                 .frame(minWidth: 96).lineLimit(1).minimumScaleFactor(0.7)
-                .contentTransition(.numericText())
-            Button { step(-1) } label: {
-                Image(systemName: "chevron.forward").font(.system(size: 15, weight: .bold))
-                    .frame(width: 40, height: 40).background(Circle().fill(p.surface))
-                    .foregroundStyle(offset > 0 ? p.label : p.label3)
-            }
-            .buttonStyle(PressStyle()).disabled(offset == 0)
-            .accessibilityLabel(Text(store.t(yearMode ? "nextYear" : "nextMonth")))
+            arrow("chevron.forward", enabled: offset > 0, label: yearMode ? "nextYear" : "nextMonth") { step(-1) }
         }
         .padding(.horizontal, 18).padding(.bottom, 12)
+    }
+
+    var modeToggle: some View {
+        HStack(spacing: 2) {
+            modeButton(false)
+            modeButton(true)
+        }
+        .padding(3)
+        .background(Capsule().fill(p.surface))
+    }
+
+    func modeButton(_ y: Bool) -> some View {
+        let on = yearMode == y
+        return Button {
+            guard !on else { return }
+            UISelectionFeedbackGenerator().selectionChanged()
+            withAnimation(.easeOut(duration: 0.2)) { yearMode = y; offset = 0; selectedDay = nil }
+        } label: {
+            Text(store.t(y ? "pYear" : "pMonth")).font(.alx(14, .semibold))
+                .foregroundStyle(on ? Color.white : p.label2)
+                .padding(.horizontal, 14).frame(height: 34)
+                .background(Capsule().fill(on ? Tok.tint : Color.clear))
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    func arrow(_ icon: String, enabled: Bool, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 15, weight: .bold))
+                .frame(width: 40, height: 40).background(Circle().fill(p.surface))
+                .foregroundStyle(enabled ? p.label : p.label3)
+        }
+        .buttonStyle(PressStyle())
+        .disabled(!enabled)
+        .accessibilityLabel(Text(store.t(label)))
     }
 
     func step(_ by: Int) {
