@@ -8,33 +8,102 @@ struct AnalyticsScreen: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var nav: Nav
     @Environment(\.palette) private var p
-    @State private var seg = Demo.screen == "analytics-trends" ? 1 : (Demo.screen == "analytics-cal" ? 2 : 0)
+    @State private var seg = Demo.screen.hasSuffix("trends") ? 1 : (Demo.screen.hasSuffix("-cal") ? 2 : 0)
     @State private var selectedDay: Date? = Demo.screen == "analytics-cal"
         ? Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: Date())) : nil
+    /// Which stretch of time: a budget month (this one, or `offset` months back) or a calendar year.
+    @State private var yearMode = Demo.screen.hasPrefix("analytics-year")
+    @State private var offset = Demo.screen == "analytics-prev" ? 1 : 0
+
+    struct Span { var start: Date; var end: Date; var ref: Date; var current: Bool; var label: String; var sub: String; var year: Bool }
+
+    func span(_ d: AppData) -> Span {
+        let cal = Calendar.current, now = Date(), lang = store.lang
+        if yearMode {
+            let y = cal.component(.year, from: now) - offset
+            let s = cal.date(from: DateComponents(year: y, month: 1, day: 1)) ?? now
+            let e = cal.date(from: DateComponents(year: y + 1, month: 1, day: 1)) ?? now
+            return Span(start: s, end: e, ref: offset == 0 ? now : e.addingTimeInterval(-1), current: offset == 0,
+                        label: "\(y)", sub: store.t(offset == 0 ? "yearSoFar" : "wholeYear"), year: true)
+        }
+        var c = Ledger.cycle(salaryDay: d.settings.salaryDay, ref: now)
+        for _ in 0..<offset { c = Ledger.previousCycle(d, before: c.start) }
+        let mid = cal.date(byAdding: .day, value: 15, to: c.start) ?? c.start
+        return Span(start: c.start, end: c.end, ref: offset == 0 ? now : c.end.addingTimeInterval(-1), current: offset == 0,
+                    label: cycleKey(c.start) + " " + String(cal.component(.year, from: mid)),
+                    sub: Fmt.short(c.start, lang) + " – " + Fmt.short(c.end.addingTimeInterval(-86400), lang), year: false)
+    }
 
     var body: some View {
         let d = store.data
-        let m = Ledger.month(d)
-        let lang = store.lang
-        let subtitle = seg == 1 ? store.t("lastNCycles", ["n": "\(max(1, Ledger.cycleTotals(d, count: 7).count))"])
-            : Fmt.short(m.start, lang) + " – " + Fmt.short(m.end.addingTimeInterval(-86400), lang)
+        let sp = span(d)
+        let m = Ledger.month(d, now: sp.ref)
+        let first = d.transactions.map(\.date).min() ?? Date()
         ScrollView {
             VStack(spacing: 0) {
-                TopBar(title: store.t("analytics"), subtitle: subtitle) { EmptyView() }
+                TopBar(title: store.t("analytics"), subtitle: sp.sub) { EmptyView() }
+                periodBar(sp, canGoBack: sp.start > first)
                 PillSegments(titles: [store.t("flowTab"), store.t("trendsTab"), store.t("calTab")], selection: $seg)
                 if d.transactions.isEmpty {
                     EmptyCard(icon: "chart", title: store.t("noData"), text: store.t("noTodayP")).padding(.top, 14)
                 } else {
                     switch seg {
-                    case 1: trends(m)
-                    case 2: calendar(m)
-                    default: flow(m)
+                    case 1: trends(m, sp)
+                    case 2: if sp.year { yearGrid(sp) } else { calendar(m, sp) }
+                    default: flow(m, sp)
                     }
                 }
             }
             .padding(.bottom, 104)
         }
         .scrollIndicators(.hidden)
+    }
+
+    /// Month | Year, and back / forward through time.
+    func periodBar(_ sp: Span, canGoBack: Bool) -> some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 2) {
+                ForEach([false, true], id: \.self) { y in
+                    Button {
+                        guard yearMode != y else { return }
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        withAnimation(.easeOut(duration: 0.2)) { yearMode = y; offset = 0; selectedDay = nil }
+                    } label: {
+                        Text(store.t(y ? "pYear" : "pMonth")).font(.alx(14, .semibold))
+                            .foregroundStyle(yearMode == y ? Color.white : p.label2)
+                            .padding(.horizontal, 14).frame(height: 34)
+                            .background(Capsule().fill(yearMode == y ? Tok.tint : Color.clear))
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+            .padding(3)
+            .background(Capsule().fill(p.surface))
+            Spacer(minLength: 4)
+            Button { step(1) } label: {
+                Image(systemName: "chevron.backward").font(.system(size: 15, weight: .bold))
+                    .frame(width: 40, height: 40).background(Circle().fill(p.surface))
+                    .foregroundStyle(canGoBack ? p.label : p.label3)
+            }
+            .buttonStyle(PressStyle()).disabled(!canGoBack)
+            .accessibilityLabel(Text(store.t(yearMode ? "prevYear" : "prevMonth")))
+            Text(sp.label).font(.alx(16, .bold)).foregroundStyle(p.label).monospacedDigit()
+                .frame(minWidth: 96).lineLimit(1).minimumScaleFactor(0.7)
+                .contentTransition(.numericText())
+            Button { step(-1) } label: {
+                Image(systemName: "chevron.forward").font(.system(size: 15, weight: .bold))
+                    .frame(width: 40, height: 40).background(Circle().fill(p.surface))
+                    .foregroundStyle(offset > 0 ? p.label : p.label3)
+            }
+            .buttonStyle(PressStyle()).disabled(offset == 0)
+            .accessibilityLabel(Text(store.t(yearMode ? "nextYear" : "nextMonth")))
+        }
+        .padding(.horizontal, 18).padding(.bottom, 12)
+    }
+
+    func step(_ by: Int) {
+        UISelectionFeedbackGenerator().selectionChanged()
+        withAnimation(.easeOut(duration: 0.2)) { offset = max(0, offset + by); selectedDay = nil }
     }
 
     func openCategory(_ id: String) {
@@ -46,23 +115,25 @@ struct AnalyticsScreen: View {
 
     // MARK: Where it went
 
-    @ViewBuilder func flow(_ m: Ledger.Month) -> some View {
+    @ViewBuilder func flow(_ m: Ledger.Month, _ sp: Span) -> some View {
         let d = store.data
-        let income = d.transactions.filter { $0.kind == .credit && !$0.excluded && !$0.isRefund && $0.date >= m.start && $0.date < m.end }.reduce(0) { $0 + $1.amountHome }
-        let base = income > 0 ? income : m.budget
-        let left = base - m.spent
-        let nodes = Ledger.flow(d, lang: store.lang)
+        let income = d.transactions.filter { $0.kind == .credit && !$0.excluded && !$0.isRefund && $0.date >= sp.start && $0.date < sp.end }.reduce(0) { $0 + $1.amountHome }
+        let spent = Ledger.spent(d, from: sp.start, to: sp.end)
+        let monthsIn = sp.year ? max(1, Calendar.current.component(.month, from: min(sp.end.addingTimeInterval(-1), Date()))) : 1
+        let base = income > 0 ? income : m.budget * Double(monthsIn)
+        let left = base - spent
+        let nodes = Ledger.flow(d, lang: store.lang, from: sp.start, to: sp.end)
         if base > 0 {
             VStack(spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
                     figure(store.t(income > 0 ? "incomeL" : "budgetL"), base, p.label)
                     Spacer(minLength: 6)
-                    figure(store.t("spentL"), m.spent, Tok.tintInk)
+                    figure(store.t("spentL"), spent, Tok.tintInk)
                     Spacer(minLength: 6)
                     figure(store.t("leftL"), left, left < 0 ? Tok.danger : Tok.positive)
                 }
                 GeometryReader { geo in
-                    let share = min(1, m.spent / max(1, base))
+                    let share = min(1, spent / max(1, base))
                     HStack(spacing: 3) {
                         Capsule().fill(Color(hex: 0xE4457A)).frame(width: max(6, (geo.size.width - 3) * share))
                         if share < 1 { Capsule().fill(Tok.positive.opacity(0.8)) }
@@ -79,12 +150,97 @@ struct AnalyticsScreen: View {
             Text(store.t("tapBranch")).font(.alx(13)).foregroundStyle(p.label2)
         }
         if nodes.isEmpty {
-            EmptyCard(icon: "chart", title: store.t("noData"), text: store.t("noTodayP"))
+            EmptyCard(icon: "chart", title: store.t("noData"), text: store.t("noDataPeriod"))
         } else {
             SankeyView(nodes: Self.bucket(nodes, lang: store.lang), rtl: store.lang == .ar, onTap: openCategory)
                 .padding(.horizontal, 12).padding(.vertical, 14)
                 .background(p.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .padding(.horizontal, 18)
+            highlights(sp, spent: spent, nodes: nodes)
+            merchantsList(sp)
+        }
+    }
+
+    /// The few numbers that say where the money went in this stretch of time.
+    @ViewBuilder func highlights(_ sp: Span, spent: Double, nodes: [Ledger.FlowNode]) -> some View {
+        let d = store.data
+        let txs = d.transactions.filter { $0.counts && $0.date >= sp.start && $0.date < sp.end }
+        let topCat = nodes.max { $0.amount < $1.amount }
+        let topMerchant = topMerchants(sp).first
+        let biggest = txs.max { $0.spentHome < $1.spentHome }
+        let months: [(Int, Double)] = sp.year ? monthTotals(sp).compactMap { m, v in v.map { (m, $0) } } : []
+        let priciest = months.max { $0.1 < $1.1 }
+        let withSpend = months.filter { $0.1 > 0 }
+        SectionHeader(store.t("hlTitle"))
+        SurfaceGroup {
+            if let c = topCat, spent > 0 {
+                hlRow(icon: c.icon, title: store.t("hlTopCat"), name: c.name,
+                      detail: store.t("hlShare", ["p": "\(Int((c.amount / spent * 100).rounded()))"]), amount: c.amount)
+            }
+            if let t = topMerchant {
+                RowDivider()
+                hlRow(icon: t.icon, title: store.t("hlTopMerchant"), name: t.name, detail: "×\(t.count)", amount: t.amount)
+            }
+            if let b = biggest {
+                RowDivider()
+                hlRow(icon: d.category(b.categoryID).symbol, title: store.t("hlBiggest"), name: b.displayName,
+                      detail: Fmt.short(b.date, store.lang), amount: b.spentHome)
+            }
+            if let pm = priciest, pm.1 > 0 {
+                RowDivider()
+                hlRow(icon: "calendar", title: store.t("hlPriciestMonth"), name: monthName(pm.0, store.lang), detail: "", amount: pm.1)
+            }
+            if !withSpend.isEmpty {
+                RowDivider()
+                hlRow(icon: "chart", title: store.t("hlAvgMonth"), name: store.t("hlAvgOver", ["n": "\(withSpend.count)"]), detail: "",
+                      amount: withSpend.reduce(0) { $0 + $1.1 } / Double(withSpend.count))
+            }
+        }
+    }
+
+    func hlRow(icon: String, title: String, name: String, detail: String, amount: Double) -> some View {
+        HStack(spacing: 14) {
+            Icon3D(name: icon, size: 40, shadow: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.alx(12.5)).foregroundStyle(p.label2)
+                Text(name).font(.alx(16, .semibold)).foregroundStyle(p.label).lineLimit(1)
+                if !detail.isEmpty { Text(detail).font(.alx(12.5)).foregroundStyle(p.label3).lineLimit(1) }
+            }
+            Spacer(minLength: 6)
+            Text("\u{200E}" + Fmt.m(amount)).font(.alx(16.5, .semibold)).monospacedDigit().foregroundStyle(p.label)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 64)
+    }
+
+    @ViewBuilder func merchantsList(_ sp: Span) -> some View {
+        let merchants = topMerchants(sp)
+        if merchants.count > 1 {
+            SectionHeader(store.t("topMerchants"))
+            SurfaceGroup {
+                ForEach(merchants) { mm in
+                    if mm.id != merchants.first?.id { RowDivider() }
+                    HStack(spacing: 14) {
+                        Icon3D(name: mm.icon, size: 40, shadow: true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(mm.name).font(.alx(16, .semibold)).foregroundStyle(p.label).lineLimit(1)
+                            Text("×\(mm.count)").font(.alx(13.5)).foregroundStyle(p.label2)
+                        }
+                        Spacer()
+                        Text("\u{200E}" + Fmt.m(mm.amount)).font(.alx(17, .semibold)).monospacedDigit().foregroundStyle(p.label)
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 64)
+                }
+            }
+        }
+    }
+
+    /// Spending in each calendar month of the year shown (nil for months still to come).
+    func monthTotals(_ sp: Span) -> [(Int, Double?)] {
+        let cal = Calendar.current, now = Date()
+        return (1...12).map { mo in
+            let s = cal.date(byAdding: .month, value: mo - 1, to: sp.start)!
+            let e = cal.date(byAdding: .month, value: 1, to: s)!
+            return (mo, s > now ? nil : Ledger.spent(store.data, from: s, to: e))
         }
     }
 
@@ -115,9 +271,67 @@ struct AnalyticsScreen: View {
 
     // MARK: Trends
 
-    @ViewBuilder func trends(_ m: Ledger.Month) -> some View {
+    @ViewBuilder func trends(_ m: Ledger.Month, _ sp: Span) -> some View {
+        if sp.year { yearTrends(sp) } else { monthTrends(m, sp) }
+    }
+
+    /// The year shown, month by month, against the year before.
+    @ViewBuilder func yearTrends(_ sp: Span) -> some View {
         let d = store.data
-        let totals = Ledger.cycleTotals(d, count: 7)
+        let totals = monthTotals(sp)
+        let done = totals.compactMap(\.1).filter { $0 > 0 }
+        let avg = done.isEmpty ? 0 : done.reduce(0, +) / Double(done.count)
+        let cal = Calendar.current
+        let thisYear = Ledger.spent(d, from: sp.start, to: min(sp.end, Date()))
+        let prevStart = cal.date(byAdding: .year, value: -1, to: sp.start)!
+        let sameSpanLastYear = Ledger.spent(d, from: prevStart, to: cal.date(byAdding: .year, value: -1, to: min(sp.end, Date()))!)
+        let keys = totals.map { monthName($0.0, store.lang) }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(store.t("perMonthChart")).font(.alx(17, .bold)).foregroundStyle(p.label)
+                Spacer()
+                if avg > 0 {
+                    Text(store.t("avgK", ["a": short(avg)])).font(.alx(12.5, .semibold)).foregroundStyle(Tok.positive)
+                        .padding(.horizontal, 10).frame(height: 28).background(Capsule().fill(Tok.positive.opacity(0.14)))
+                }
+            }
+            Chart {
+                ForEach(totals, id: \.0) { mo, v in
+                    BarMark(x: .value("month", monthName(mo, store.lang)), y: .value("QAR", v ?? 0), width: .ratio(0.6))
+                        .foregroundStyle(v == nil ? AnyShapeStyle(Color.clear)
+                                         : AnyShapeStyle(avg > 0 && (v ?? 0) > avg * 1.15 ? Tok.warning : Color(hex: 0xE4457A).opacity(0.85)))
+                        .cornerRadius(5)
+                }
+                if avg > 0 {
+                    RuleMark(y: .value("avg", avg)).foregroundStyle(Tok.gold.opacity(0.7)).lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                }
+            }
+            .chartXScale(domain: store.lang == .ar ? Array(keys.reversed()) : keys)
+            .chartYAxis(.hidden)
+            .chartXAxis {
+                AxisMarks { v in
+                    AxisValueLabel {
+                        if let k = v.as(String.self) { Text(String(k.prefix(3))).font(.alx(10)).foregroundStyle(p.label2) }
+                    }
+                }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(height: 190)
+            if sameSpanLastYear > 0 {
+                let pct = Int(((thisYear / sameSpanLastYear) - 1) * 100)
+                Text(store.t("vsLastYear", ["p": "\u{200E}" + (pct > 0 ? "+" : "") + "\(pct)" + (store.lang == .ar ? "٪" : "%")]))
+                    .font(.alx(13.5, .semibold)).foregroundStyle(pct > 0 ? Tok.danger : Tok.positive)
+            }
+        }
+        .padding(16)
+        .background(p.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.horizontal, 18)
+        .padding(.top, 14)
+    }
+
+    @ViewBuilder func monthTrends(_ m: Ledger.Month, _ sp: Span) -> some View {
+        let d = store.data
+        let totals = Ledger.cycleTotals(d, count: 7, now: sp.ref)
         let past = totals.filter { !$0.current }
         let avg = past.isEmpty ? 0 : past.reduce(0) { $0 + $1.total } / Double(past.count)
         let keys = totals.map { cycleKey($0.start) }
@@ -164,7 +378,7 @@ struct AnalyticsScreen: View {
         .padding(.horizontal, 18)
         .padding(.top, 14)
 
-        if Ledger.review(d) != nil {
+        if sp.current, Ledger.review(d) != nil {
             Button { nav.showReview = true } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "sparkles").font(.system(size: 16, weight: .semibold))
@@ -181,7 +395,7 @@ struct AnalyticsScreen: View {
             .buttonStyle(PressStyle())
         }
 
-        let changes = Array(Ledger.categoryChanges(d, lang: store.lang).prefix(6))
+        let changes = Array(Ledger.categoryChanges(d, lang: store.lang, now: sp.ref).prefix(6))
         if !changes.isEmpty {
             SectionHeader(title: store.t("whatChanged")) {
                 Text(store.t("changedHint")).font(.alx(12.5)).foregroundStyle(p.label2)
@@ -211,30 +425,11 @@ struct AnalyticsScreen: View {
             .padding(.horizontal, 18)
         }
 
-        let merchants = topMerchants(m)
-        if !merchants.isEmpty {
-            SectionHeader(store.t("topMerchants"))
-            SurfaceGroup {
-                ForEach(merchants) { mm in
-                    if mm.id != merchants.first?.id { RowDivider() }
-                    HStack(spacing: 14) {
-                        Icon3D(name: mm.icon, size: 40, shadow: true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(mm.name).font(.alx(16, .semibold)).foregroundStyle(p.label).lineLimit(1)
-                            Text("×\(mm.count)").font(.alx(13.5)).foregroundStyle(p.label2)
-                        }
-                        Spacer()
-                        Text("\u{200E}" + Fmt.m(mm.amount)).font(.alx(17, .semibold)).monospacedDigit().foregroundStyle(p.label)
-                    }
-                    .padding(.horizontal, 16).frame(minHeight: 64)
-                }
-            }
-        }
     }
 
-    func topMerchants(_ m: Ledger.Month) -> [MerchantStat] {
+    func topMerchants(_ sp: Span) -> [MerchantStat] {
         let d = store.data
-        let inCycle = d.transactions.filter { $0.counts && $0.date >= m.start && $0.date < m.end && !$0.merchant.isEmpty }
+        let inCycle = d.transactions.filter { $0.counts && $0.date >= sp.start && $0.date < sp.end && !$0.merchant.isEmpty }
         let g = Dictionary(grouping: inCycle, by: { $0.merchantKey.isEmpty ? $0.merchant : $0.merchantKey })
         let stats: [MerchantStat] = g.values.map { (txs: [Transaction]) -> MerchantStat in
             MerchantStat(name: (txs.max { $0.date < $1.date } ?? txs[0]).displayName, icon: d.category(txs[0].categoryID).symbol,
@@ -255,9 +450,53 @@ struct AnalyticsScreen: View {
 
     // MARK: Calendar
 
-    @ViewBuilder func calendar(_ m: Ledger.Month) -> some View {
+    /// The year as twelve tiles; a tap opens that month.
+    @ViewBuilder func yearGrid(_ sp: Span) -> some View {
+        let totals = monthTotals(sp)
+        let top = totals.compactMap(\.1).max() ?? 0
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(store.t("monthsGrid")).font(.alx(17, .bold)).foregroundStyle(p.label)
+                Spacer()
+                Text(store.t("tapMonth")).font(.alx(12.5)).foregroundStyle(p.label3)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(totals, id: \.0) { mo, v in
+                    Button { openMonth(mo, of: sp) } label: {
+                        VStack(spacing: 4) {
+                            Text(monthName(mo, store.lang)).font(.alx(13.5, .semibold)).foregroundStyle(v == nil ? p.label3 : p.label)
+                            Text(v.map { $0 > 0 ? short($0) : "—" } ?? " ").font(.alx(12.5)).monospacedDigit()
+                                .foregroundStyle(p.label2)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 64)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(cellColor(v, top: top)))
+                    }
+                    .buttonStyle(PressStyle())
+                    .disabled(v == nil)
+                }
+            }
+        }
+        .padding(16)
+        .background(p.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.horizontal, 18)
+        .padding(.top, 14)
+    }
+
+    /// Switches to the budget month that holds most of calendar month `mo`.
+    func openMonth(_ mo: Int, of sp: Span) {
         let cal = Calendar.current
-        let map = Ledger.dayMap(store.data).map { DayCell(day: $0.day, value: $0.value) }
+        guard let s = cal.date(byAdding: .month, value: mo - 1, to: sp.start),
+              let target = cal.date(byAdding: .day, value: 14, to: s) else { return }
+        var c = Ledger.cycle(salaryDay: store.data.settings.salaryDay, ref: Date())
+        var n = 0
+        while target < c.start && n < 60 { c = Ledger.previousCycle(store.data, before: c.start); n += 1 }
+        UISelectionFeedbackGenerator().selectionChanged()
+        withAnimation(.easeOut(duration: 0.2)) { yearMode = false; offset = n; seg = 0; selectedDay = nil }
+    }
+
+    @ViewBuilder func calendar(_ m: Ledger.Month, _ sp: Span) -> some View {
+        let cal = Calendar.current
+        let map = Ledger.dayMap(store.data, now: sp.ref).map { DayCell(day: $0.day, value: $0.value) }
         let top = map.compactMap(\.value).max() ?? 0
         let lead = map.first.map { (cal.component(.weekday, from: $0.day) - cal.firstWeekday + 7) % 7 } ?? 0
         let todayStart = cal.startOfDay(for: Date())

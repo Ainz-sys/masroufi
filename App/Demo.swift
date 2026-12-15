@@ -380,7 +380,8 @@ enum Demo {
         case "planned": nav.tab = .plan; nav.sheet = .planned("demo-ins")
         case "mb": nav.tab = .plan; nav.sheet = .merchantBudget("demo-mb")
         case "fixed": nav.tab = .plan; nav.sheet = .fixedPlan
-        case "analytics", "analytics-trends", "analytics-cal", "insights", "insights-day": nav.tab = .analytics
+        case "analytics", "analytics-trends", "analytics-cal", "insights", "insights-day", "analytics-year", "analytics-year-trends",
+             "analytics-year-cal", "analytics-prev": nav.tab = .analytics
         case "settings", "settings-notif": nav.path = [.settings]
         case "review": nav.path = [.review]
         case "pick": nav.path = [.review]; nav.sheet = .pickCategory("demo-snoonu", review: true)

@@ -192,7 +192,12 @@ extension Ledger {
     /// This month's spending: groups (fixed / flexible / non-monthly) → categories, largest first.
     static func flow(_ d: AppData, lang: Lang, now: Date = Date()) -> [FlowNode] {
         let m = month(d, now: now)
-        return spentByCategory(d, from: m.start, to: m.end).map { id, v in
+        return flow(d, lang: lang, from: m.start, to: m.end)
+    }
+
+    /// Any stretch of time (a past month, a whole year): groups → categories, largest first.
+    static func flow(_ d: AppData, lang: Lang, from: Date, to: Date) -> [FlowNode] {
+        spentByCategory(d, from: from, to: to).map { id, v in
             let c = d.category(id)
             return FlowNode(id: id, name: c.name(lang), icon: c.symbol, color: c.color, amount: v, group: group(of: id, in: d))
         }
