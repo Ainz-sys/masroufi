@@ -350,6 +350,7 @@ extension Store {
                     Ledger.linkRefund(&d, credit: d.transactions.count - 1, keyword: SMSParser.isRefundText(row.raw))
                 }
             }
+            if result.kind != .ownExport { Ledger.linkTransfers(&d) }
         }
         WidgetCenter.shared.reloadAllTimelines()
         return n

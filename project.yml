@@ -9,8 +9,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
-    MARKETING_VERSION: "1.6"
-    CURRENT_PROJECT_VERSION: "14"
+    MARKETING_VERSION: "1.7"
+    CURRENT_PROJECT_VERSION: "15"
 targets:
   Masroufi:
     type: application
@@ -33,12 +33,17 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: Masroufi uses the camera to read a receipt you scan. The photo stays on your iPhone.
-        LSSupportsOpeningDocumentsInPlace: false
+        LSSupportsOpeningDocumentsInPlace: true
+        UIFileSharingEnabled: true
         CFBundleDocumentTypes:
           - CFBundleTypeName: Bank statement
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [com.adobe.pdf, public.comma-separated-values-text, public.plain-text, org.openxmlformats.spreadsheetml.sheet]
+          - CFBundleTypeName: Masroufi backup
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.json]
     entitlements:
       path: App/Masroufi.entitlements
       properties:

@@ -26,6 +26,11 @@ struct RootView: View {
         .onAppear { Demo.apply(nav: nav) }
         .onOpenURL { url in   // a statement or CSV shared to Masroufi
             guard url.isFileURL, store.data.settings.onboarded else { return }
+            if url.pathExtension.lowercased() == "json" {   // a backup: offered for restoring
+                nav.backupURL = url
+                nav.path = [.settings, .backup]
+                return
+            }
             nav.importURL = url
             nav.sheet = .importFile
         }
@@ -61,6 +66,12 @@ struct MainShell: View {
                     case .settings: SettingsScreen()
                     case .review: ReviewScreen()
                     case .split(let id): SplitScreen(splitID: id)
+                    case .cards: CardsScreen()
+                    case .card(let key): CardScreen(key: key)
+                    case .backup: BackupScreen()
+                    case .trips: TripsScreen()
+                    case .trip(let id): TripScreen(tripID: id)
+                    case .dupes: DupesScreen()
                     }
                 }
                 .toolbar(.hidden, for: .navigationBar)
@@ -689,7 +700,7 @@ struct SettingsScreen: View {
                     .buttonStyle(PressStyle())
                 }
 
-                SectionHeader(store.t("data"), strong: false)
+                SectionHeader(store.t("data"), strong: false).id("data")
                 SurfaceGroup {
                     Button { nav.sheet = .add(paste: false) } label: { SettingRow(icon: "receipt", title: store.t("addManual")) { EmptyView() } }
                         .buttonStyle(PressStyle())
@@ -705,6 +716,26 @@ struct SettingsScreen: View {
                     ShareLink(item: CSVFile(text: Ledger.csv(store.data)), preview: SharePreview("masroufi.csv")) {
                         SettingRow(icon: "export", title: store.t("export")) { EmptyView() }
                     }
+                    RowDivider()
+                    Button { nav.path.append(.backup) } label: {
+                        SettingRow(icon: "shield", title: store.t("backup")) {
+                            Text(store.data.lastBackup.map { Fmt.short($0, store.lang) } ?? "—")
+                        }
+                    }
+                    .buttonStyle(PressStyle())
+                    RowDivider()
+                    Button { nav.path.append(.cards) } label: {
+                        SettingRow(icon: "card", title: store.t("cardsT")) { Text("\(Ledger.wallets(store.data).count)") }
+                    }
+                    .buttonStyle(PressStyle())
+                    RowDivider()
+                    Button { nav.path.append(.dupes) } label: {
+                        let n = Ledger.duplicatePairs(store.data).count
+                        SettingRow(icon: "cleaning", title: store.t("dupes")) {
+                            if n > 0 { Text("\(n)").font(.alx(15, .semibold)).foregroundStyle(Tok.warning) } else { Text("✓").foregroundStyle(Tok.positive) }
+                        }
+                    }
+                    .buttonStyle(PressStyle())
                     RowDivider()
                     Button { confirmWipe = true } label: {
                         Text(store.t("wipe")).font(.alx(16)).foregroundStyle(Tok.danger)
@@ -741,6 +772,7 @@ struct SettingsScreen: View {
         .onAppear { // screenshot check of the notifications section
             if Demo.screen == "settings-notif" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo("notif", anchor: .top) } }
             if Demo.screen == "settings-cur" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo("currency", anchor: .top) } }
+            if Demo.screen == "settings-data" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo("data", anchor: .top) } }
         }
         }
         }

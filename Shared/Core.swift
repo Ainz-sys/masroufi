@@ -39,11 +39,19 @@ struct Transaction: Codable, Identifiable, Hashable {
     var refundedAt: Date? = nil
     /// The person said this incoming money is not a refund (so it is never linked again).
     var notRefund: Bool? = nil
+    /// Money moved between the person's own cards or accounts: neither spending nor income.
+    /// true = a transfer, false = the person said it isn't (never linked again), nil = not known.
+    var transfer: Bool? = nil
+    /// The other side of a transfer (the money leaving one card is the money arriving on the other).
+    var transferWith: String? = nil
+    /// A credit card's limit still free after this purchase, as the bank's message said.
+    var limitLeft: Double? = nil
 
     var isRefund: Bool { refundOf != nil }
+    var isTransfer: Bool { transfer == true }
     var refundedFully: Bool { (refunded ?? 0) >= amountHome - 0.011 }
     /// Counts toward spending (expenses that were not excluded or fully refunded).
-    var counts: Bool { kind == .debit && !excluded && !refundedFully }
+    var counts: Bool { kind == .debit && !excluded && !refundedFully && !isTransfer }
     /// What it costs in the end: the amount minus any refund.
     var spentHome: Double { counts ? max(0, amountHome - (refunded ?? 0)) : 0 }
     var needsReview: Bool { reviewed == false }
@@ -369,6 +377,15 @@ struct AppData: Codable {
     var planned: [PlannedExpense] = []
     /// A budget for one or more merchants together ("Talabat + Snoonu").
     var merchantBudgets: [MerchantBudget] = []
+    /// Names, kinds and limits the person gave their cards and accounts.
+    var cards: [CardMeta] = []
+    /// Automatic backups: when the last one was made, and the folder chosen for them (a bookmark).
+    var lastBackup: Date? = nil
+    var backupFolder: Data? = nil
+    var backupFolderName: String? = nil
+    var autoBackup: Bool = true
+    /// Pairs the person said aren't the same payment twice ("id1|id2").
+    var notDupes: [String] = []
     var rev: Int = 0                   // goes up with every save, so an older copy never wins over a newer one
 
     /// The automation counts as on once it has run, or once the person confirmed they set it up.
@@ -403,6 +420,12 @@ struct AppData: Codable {
         planned = try c.decodeIfPresent([PlannedExpense].self, forKey: .planned) ?? []
         merchantBudgets = try c.decodeIfPresent([MerchantBudget].self, forKey: .merchantBudgets) ?? []
         rev = try c.decodeIfPresent(Int.self, forKey: .rev) ?? 0
+        cards = try c.decodeIfPresent([CardMeta].self, forKey: .cards) ?? []
+        lastBackup = try c.decodeIfPresent(Date.self, forKey: .lastBackup)
+        backupFolder = try c.decodeIfPresent(Data.self, forKey: .backupFolder)
+        backupFolderName = try c.decodeIfPresent(String.self, forKey: .backupFolderName)
+        autoBackup = try c.decodeIfPresent(Bool.self, forKey: .autoBackup) ?? true
+        notDupes = try c.decodeIfPresent([String].self, forKey: .notDupes) ?? []
     }
 
     func category(_ id: String) -> Category {
@@ -584,7 +607,7 @@ enum Ledger {
         return Transaction(date: date, noTime: noTime, addedAt: now, amount: p.amount, currency: p.currency, amountHome: p.amountHome,
                            kind: p.kind, merchant: p.merchant, merchantKey: p.merchantKey, categoryID: cat, card: p.card,
                            account: p.account, balance: p.balance, bank: p.bank, raw: raw.trimmingCharacters(in: .whitespacesAndNewlines),
-                           source: .sms, title: data.merchantNames[p.merchantKey], reviewed: live ? false : nil)
+                           source: .sms, title: data.merchantNames[p.merchantKey], reviewed: live ? false : nil, limitLeft: p.limitLeft)
     }
 
     static func isDuplicate(_ d: AppData, _ p: ParsedSMS, now: Date) -> Bool {
@@ -624,6 +647,10 @@ enum Ledger {
         if r.added.isEmpty {
             if merged { d.lastAuto = now; r.status = "merged"; return r }
             r.status = items.isEmpty ? "ignored" : "duplicate"; return r
+        }
+        // money moved between the person's own cards: the two sides linked, so it isn't spending or income
+        if linkTransfers(&d) {
+            r.added = r.added.map { a in d.transactions.first { $0.id == a.id } ?? a }
         }
         d.lastAuto = now
         r.alerts = checkAlerts(&d, now: now)
@@ -716,6 +743,7 @@ enum Ledger {
                 .sorted { d.transactions[$0].date < d.transactions[$1].date }
             for i in credits { _ = linkRefund(&d, credit: i, keyword: SMSParser.isRefundText(d.transactions[i].raw)) }
         }
+        if linkTransfers(&d) { changed = true }
         for i in d.transactions.indices {
             let old = d.transactions[i]
             let clean = SMSParser.cleanMerchant(old.merchant)

@@ -41,7 +41,9 @@ struct AnalyticsScreen: View {
         let first = d.transactions.map(\.date).min() ?? Date()
         ScrollView {
             VStack(spacing: 0) {
-                TopBar(title: store.t("analytics"), subtitle: sp.sub) { EmptyView() }
+                TopBar(title: store.t("analytics"), subtitle: sp.sub) {
+                    RoundButton(systemImage: "airplane", label: store.t("trips")) { nav.path.append(.trips) }
+                }
                 periodBar(sp, canGoBack: sp.start > first)
                 PillSegments(titles: [store.t("flowTab"), store.t("trendsTab"), store.t("calTab")], selection: $seg)
                 if d.transactions.isEmpty {
@@ -123,7 +125,7 @@ struct AnalyticsScreen: View {
 
     @ViewBuilder func flow(_ m: Ledger.Month, _ sp: Span) -> some View {
         let d = store.data
-        let income = d.transactions.filter { $0.kind == .credit && !$0.excluded && !$0.isRefund && $0.date >= sp.start && $0.date < sp.end }.reduce(0) { $0 + $1.amountHome }
+        let income = d.transactions.filter { $0.kind == .credit && !$0.excluded && !$0.isRefund && !$0.isTransfer && $0.date >= sp.start && $0.date < sp.end }.reduce(0) { $0 + $1.amountHome }
         let spent = Ledger.spent(d, from: sp.start, to: sp.end)
         let monthsIn = sp.year ? max(1, Calendar.current.component(.month, from: min(sp.end.addingTimeInterval(-1), Date()))) : 1
         let base = income > 0 ? income : m.budget * Double(monthsIn)

@@ -20,6 +20,7 @@ struct MasroufiApp: App {
             guard p == .active else { return }
             store.reload()
             store.weeklyCheck()
+            store.autoBackupIfDue()
             Task { await store.refreshRates(); await store.scheduleReminders() }
         }
     }
@@ -287,6 +288,7 @@ final class Store: ObservableObject {
                 d.transactions.append(Ledger.transaction(from: p, raw: raw, data: d, now: Date(), live: false, undated: undated)); n += 1
                 if p.kind == .credit { Ledger.linkRefund(&d, credit: d.transactions.count - 1, keyword: SMSParser.isRefundText(raw)) }
             }
+            Ledger.linkTransfers(&d)
         }
         return n
     }
@@ -325,6 +327,10 @@ final class Store: ObservableObject {
     func deleteTx(_ id: String) {
         update { d in
             if let tx = d.transactions.first(where: { $0.id == id }), tx.isRefund { Ledger.unlinkRefund(&d, credit: id) }
+            // the other side of a transfer goes back to being ordinary money in or out
+            if let other = d.transactions.first(where: { $0.id == id })?.transferWith, let j = d.transactions.firstIndex(where: { $0.id == other }) {
+                d.transactions[j].transfer = nil; d.transactions[j].transferWith = nil
+            }
             d.transactions.removeAll { $0.id == id || $0.refundOf == id }
         }
     }
@@ -375,12 +381,25 @@ final class Store: ObservableObject {
     /// Deletes everything that was recorded (transactions and all that was built on them: goals, plans, splits, challenges…).
     /// With `settings`, the settings too (budget, salary day, name, look) and the app starts over from the welcome screens.
     /// Every copy of the file goes, then a fresh one is written that's newer than anything in memory.
+    /// Puts restored data in place of everything (Backup).
+    func replaceAll(_ r: AppData) {
+        data = r
+        Persistence.save(r)
+        Currency.live = r.rates
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     func wipe(settings: Bool = false) {
         guard !Demo.active else { return }
+        // a copy first, so a delete can be taken back from Backup
+        if !data.transactions.isEmpty || !data.goals.isEmpty { backupNow(note: "before-delete") }
         var fresh = AppData()
         if settings { fresh.settings.language = data.settings.language } else { fresh.settings = data.settings }
         fresh.rates = data.rates; fresh.ratesDate = data.ratesDate
         fresh.refundsChecked = true
+        fresh.backupFolder = data.backupFolder; fresh.backupFolderName = data.backupFolderName
+        fresh.autoBackup = data.autoBackup; fresh.lastBackup = data.lastBackup
+        if !settings { fresh.cards = data.cards }
         fresh.rev = max(Persistence.load().rev, data.rev) + 1
         Persistence.eraseFiles()
         data = fresh
@@ -430,6 +449,19 @@ enum Notifier {
             let p = d.transactions.first { $0.id == pid }
             let name = (p?.displayName.isEmpty == false ? p?.displayName : nil) ?? tx.displayName
             send(L10n.t("nRefundT", lang, ["a": Fmt.m(tx.amountHome)]), L10n.t("nRefundB", lang, ["m": name]) + "\n" + monthLine(d))
+            return
+        }
+        if tx.isTransfer { // money moved between the person's own cards: not spending, so said plainly
+            guard d.settings.notifyEach else { return }
+            let other = d.transactions.first { $0.id == tx.transferWith }
+            let from: Transaction? = tx.kind == .debit ? tx : other
+            let to: Transaction? = tx.kind == .debit ? other : tx
+            func label(_ x: Transaction?) -> String {
+                guard let x, !x.walletKey.isEmpty else { return "—" }
+                if let n = d.cards.first(where: { $0.key == x.walletKey })?.name, !n.isEmpty { return n }
+                return "••" + x.walletKey.dropFirst(2)
+            }
+            send(L10n.t("nTransferT", lang, ["a": Fmt.m(tx.amountHome)]), L10n.t("nTransferB", lang, ["f": label(from), "t": label(to)]))
             return
         }
         if r.unusual && d.settings.notifyUnusual { // a big amount at a new merchant, or far above usual: ask

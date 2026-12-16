@@ -93,9 +93,9 @@ enum L10n {
         "ob6p": ("كل شيء محفوظ على جوالك فقط. لا خوادم، لا حسابات، والتطبيق لا يتصل بالإنترنت. وتقدر تصدّرها CSV متى شئت.", "Everything stays on your phone. No servers, no accounts, and the app never goes online. Export to CSV anytime."),
         "saved": ("تم الحفظ", "Saved"), "testIt": ("اختبر قراءة رسالة", "Test reading a message"),
         "credits": ("الأيقونات: Microsoft Fluent Emoji 3D (MIT) · الخط: Alexandria (OFL)", "Icons: Microsoft Fluent Emoji 3D (MIT) · Font: Alexandria (OFL)"),
-        "version": ("الإصدار 1.6", "Version 1.6"), "wipe": ("حذف كل البيانات", "Delete all data"),
+        "version": ("الإصدار 1.7", "Version 1.7"), "wipe": ("حذف كل البيانات", "Delete all data"),
         "wipeQ": ("سيُحذف كل شيء نهائياً. اضغط مرة ثانية للتأكيد", "Everything will be deleted. Tap again to confirm"),
-        "wipeT": ("وش تبي تحذف؟", "What should be deleted?"), "wipeMsg": ("الحذف نهائي وما ينرجع.", "This can’t be undone."),
+        "wipeT": ("وش تبي تحذف؟", "What should be deleted?"), "wipeMsg": ("قبل الحذف بنحفظ نسخة احتياطية، فلو غيّرت رأيك ترجعها من «النسخ الاحتياطي» في الإعدادات.", "A backup is saved first, so if you change your mind you can restore it from Backup in Settings."),
         "wipeTx": ("العمليات وكل اللي مبني عليها (تبقى الإعدادات)", "Transactions and all built on them (settings stay)"),
         "wipeAll": ("كل شي حتى الإعدادات، وأبدأ من جديد", "Everything, settings too, and start over"),
         "wiped": ("انحذف ✓ المحفوظ الحين: {n} عملية", "Deleted ✓ Saved now: {n} transactions"),
@@ -128,7 +128,7 @@ enum L10n {
     }
 
     static func t(_ key: String, _ lang: Lang, _ vars: [String: String] = [:]) -> String {
-        guard let pair = table[key] ?? v13[key] ?? v14[key] else { return key }
+        guard let pair = table[key] ?? v13[key] ?? v14[key] ?? v17[key] else { return key }
         var s = lang == .ar ? pair.0 : pair.1
         for (k, v) in vars { s = s.replacingOccurrences(of: "{\(k)}", with: v) }
         return s

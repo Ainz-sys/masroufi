@@ -27,6 +27,8 @@ struct HomeScreen: View {
                 if !store.data.autoOn { autoOffBanner }
                 if month.budget > 0 || pace.today > 1 { PaceCard(pace: pace) }
                 if let ins = Ledger.insight(store.data) { InsightCard(insight: ins) }
+                let wallets = Ledger.wallets(store.data)
+                if !wallets.isEmpty { CardsStrip(wallets: wallets) }
                 SectionHeader(title: store.t("todayTx")) {
                     if !store.data.transactions.isEmpty {
                         Button { nav.txFilter = nil; nav.tab = .txs } label: {

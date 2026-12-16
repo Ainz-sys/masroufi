@@ -135,12 +135,13 @@ struct DetailScreen: View {
                     }
                 }
                 .padding(.horizontal, 18).padding(.top, 6)
-                BigAmount(value: tx.amountHome, color: credit ? Tok.positive : nil, prefix: credit ? "+" : "")
+                BigAmount(value: tx.amountHome, color: tx.isTransfer ? p.label2 : credit ? Tok.positive : nil, prefix: credit ? "+" : tx.isTransfer ? "−" : "")
                     .padding(.horizontal, 18).padding(.top, 14)
                 if tx.currency != "QAR" {
                     Text("\u{200E}" + tx.currency + " " + Fmt.m(tx.amount)).font(.alx(14)).foregroundStyle(p.label2).padding(.horizontal, 18)
                 }
                 refundSection(tx)
+                transferSection(tx)
                 SurfaceGroup {
                     let facts = factRows(tx)
                     ForEach(facts, id: \.self) { f in
@@ -181,6 +182,14 @@ struct DetailScreen: View {
                         RowDivider()
                     }
                     ToggleRow(title: store.t("include"), isOn: Binding(get: { !tx.excluded }, set: { v in store.editTx(txID) { $0.excluded = !v } }))
+                    if !tx.isRefund && (tx.refunded ?? 0) == 0 {
+                        RowDivider()
+                        VStack(alignment: .leading, spacing: 0) {
+                            ToggleRow(title: store.t("trToggle"), isOn: Binding(get: { tx.isTransfer }, set: { v in store.setTransfer(txID, v) }))
+                            Text(store.t("trToggleP")).font(.alx(12.5)).foregroundStyle(p.label3)
+                                .padding(.horizontal, 16).padding(.top, -10).padding(.bottom, 10)
+                        }
+                    }
                     RowDivider()
                     HStack(spacing: 12) {
                         Text(store.t("note")).font(.alx(15)).foregroundStyle(p.label2)
@@ -276,6 +285,49 @@ struct DetailScreen: View {
     }
 
     /// Money that came back for this purchase (or, on incoming money, the purchase it may give back).
+    /// Money moved between the person's own cards: where from, where to, and a way to the other side.
+    @ViewBuilder func transferSection(_ tx: Transaction) -> some View {
+        if tx.isTransfer {
+            let other = tx.transferWith.flatMap { id in store.data.transactions.first { $0.id == id } }
+            let from: Transaction? = tx.kind == .debit ? tx : other
+            let to: Transaction? = tx.kind == .debit ? other : tx
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.left.arrow.right.circle.fill").font(.system(size: 20))
+                    Text(store.t("trT")).font(.alx(16.5, .semibold))
+                }
+                .foregroundStyle(Tok.gold)
+                if let f = from, let t = to {
+                    Text(store.t("trP", ["a": f.walletKey.isEmpty ? "—" : store.walletLabel(f.walletKey),
+                                         "b": t.walletKey.isEmpty ? "—" : store.walletLabel(t.walletKey)]))
+                        .font(.alx(14)).foregroundStyle(p.label).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(store.t("trP1")).font(.alx(14)).foregroundStyle(p.label).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 4) {
+                    if let o = other {
+                        TextAction(title: store.t("trOther"), weight: .medium) { nav.path.append(.detail(o.id)) }
+                    }
+                    Spacer()
+                    TextAction(title: store.t("trNot"), color: p.label2, weight: .medium) { store.setTransfer(tx.id, false) }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Tok.gold.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, 18).padding(.top, 14)
+        }
+        if !tx.walletKey.isEmpty {
+            SurfaceGroup {
+                Button { nav.path.append(.card(tx.walletKey)) } label: {
+                    SettingRow(icon: "card", title: store.walletLabel(tx.walletKey)) { Text(store.t("cardTxs")) }
+                }
+                .buttonStyle(PressStyle())
+            }
+            .padding(.top, 14)
+        }
+    }
+
     @ViewBuilder func refundSection(_ tx: Transaction) -> some View {
         let lang = store.lang
         if let back = tx.refunded, back > 0 {

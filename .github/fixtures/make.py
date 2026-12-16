@@ -444,5 +444,17 @@ open(os.path.join(HERE, "paste", "qib_mixed.txt"), "w").write("\n".join([
     qib_cc("17.00", "GBP", "THE TURKISH BARBER NEWCASTLE UPO", "1,437.49", "05/12/26 16:00")]) + "\n")
 expected["qib_mixed.txt"] = [["2026-12-01", 10.00, "D", "charity", "12:39"], ["2026-12-03", 500.00, "C", "", ""],
     ["2026-12-03", 37.20, "D", "sumup", "14:10"], ["2026-12-05", "GBP 17.00", "D", "turkish", "16:00"]]
+# money moved from the current account to the credit card (linked as a transfer), next to a purchase on the
+# credit card and money from a friend of the same amount (never linked)
+qib_transfers = [
+    qib_debit("85.00", "QAR", "7335", "CARREFOUR CITY CENTER", "8,318.40", "05/12/26 10:20"),
+    qib_cc("245.00", "QAR", "AMAZON.AE", "4,755.00", "05/12/26 14:10"),
+    "Debit transaction of QAR 2,000.00 from Current Account 01***050048 for Credit Card Payment\nNew Balance: QAR 6,318.40\nIf you suspect this transaction call 44192022\n06/12/26 09:15",
+    "Credit Card **6491\nPayment of QAR 2,000.00 received. Thank you.\nCredit Limit: QAR 6,755.00\nFor assistance 44448444\n06/12/26 09:16",
+    "Transfer of QAR 245.00 received from AHMED ALI to Current Account 01***050048\nNew Balance: QAR 6,563.40\n07/12/26 11:00",
+]
+open(os.path.join(HERE, "paste", "qib_transfers.txt"), "w").write("\n".join(qib_transfers) + "\n")
+expected["qib_transfers.txt"] = [["2026-12-05", 85.00, "D", "carrefour", "10:20"], ["2026-12-05", 245.00, "D", "amazon", "14:10"],
+    ["2026-12-06", 2000.00, "D", "", "09:15"], ["2026-12-06", 2000.00, "C", "", "09:16"], ["2026-12-07", 245.00, "C", "", "11:00"]]
 json.dump(expected, open(os.path.join(HERE, "expected.json"), "w"), ensure_ascii=False, indent=0)
 print("sms ok")

@@ -4,7 +4,7 @@ import UIKit
 // MARK: - Navigation state
 
 enum AppTab: Hashable { case home, txs, plan, analytics }
-enum Route: Hashable { case detail(String), categories, guide, salary, settings, review, split(String) }
+enum Route: Hashable { case detail(String), categories, guide, salary, settings, review, split(String), cards, card(String), backup, trips, trip(String), dupes }
 
 enum SheetRoute: Identifiable {
     case add(paste: Bool)
@@ -53,6 +53,7 @@ final class Nav: ObservableObject {
     @Published var txFilter: String? = nil
     @Published var showReview = false          // last month's review story
     @Published var pendingAmount: Double? = nil  // the assistant's "log it" fills the add sheet
+    @Published var backupURL: URL? = nil          // a backup file opened with Masroufi
     @Published var importURL: URL? = nil          // a file opened with Masroufi from Files, Mail or the bank's app
 
     func show(_ message: String) {
@@ -242,15 +243,16 @@ struct TxRow: View {
     var body: some View {
         let c = store.data.category(tx.categoryID)
         let credit = tx.kind == .credit
+        let transfer = tx.isTransfer
         HStack(spacing: 14) {
-            Icon3D(name: c.symbol, size: 46, shadow: true)
+            Icon3D(name: transfer ? "transfer" : c.symbol, size: 46, shadow: true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(tx.displayName.isEmpty ? c.name(store.lang) : tx.displayName)
+                Text(transfer ? store.transferTitle(tx) : tx.displayName.isEmpty ? c.name(store.lang) : tx.displayName)
                     .font(.alx(16.5, .semibold)).foregroundStyle(p.label).lineLimit(2).multilineTextAlignment(.leading)
                 HStack(spacing: 5) {
-                    Image(systemName: sourceGlyph).font(.system(size: 10, weight: .semibold)).foregroundStyle(p.label3)
+                    Image(systemName: transfer ? "arrow.left.arrow.right" : sourceGlyph).font(.system(size: 10, weight: .semibold)).foregroundStyle(p.label3)
                         .accessibilityLabel(sourceName)
-                    Text(c.name(store.lang) + (tx.noTime ? "" : " · " + Fmt.time(tx.date)))
+                    Text((transfer ? store.t("trOwn") : c.name(store.lang)) + (tx.noTime ? "" : " · " + Fmt.time(tx.date)))
                         .font(.alx(14, relativeTo: .subheadline)).foregroundStyle(p.label2).lineLimit(1)
                     if let back = tx.refunded, back > 0 {
                         Text(tx.refundedFully ? store.t("refundedFull") : store.t("refundedPart", ["n": Fmt.m0(back)]))
@@ -269,10 +271,10 @@ struct TxRow: View {
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 0) {
-                Text((credit ? "+" : "") + Fmt.m(tx.amountHome))
+                Text((credit ? "+" : transfer ? "−" : "") + Fmt.m(tx.amountHome))
                     .font(.alx(18, .semibold)).monospacedDigit()
                     .strikethrough(!credit && tx.refunded != nil && tx.refundedFully, color: p.label2)
-                    .foregroundStyle(credit ? Tok.positive : (tx.refunded != nil && tx.refundedFully ? p.label2 : p.label))
+                    .foregroundStyle(transfer ? p.label2 : credit ? Tok.positive : (tx.refunded != nil && tx.refundedFully ? p.label2 : p.label))
                     .environment(\.layoutDirection, .leftToRight)
                 if tx.currency != "QAR" {   // abroad: what it was in their currency
                     Text(Currency.format(tx.amount, tx.currency)).font(.alx(12.5, .medium, relativeTo: .caption)).foregroundStyle(Tok.gold)

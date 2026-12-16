@@ -210,6 +210,17 @@ enum Demo {
                 let tx = Ledger.transaction(from: p, raw: raw, data: AppData(), now: Date(), live: false)
                 out += "ROW|\(df.string(from: tx.date))|\(tx.noTime ? 0 : 1)|\(tx.kind == .credit ? "C" : "D")|\(String(format: "%.2f", tx.amountHome))|\(tx.currency) \(String(format: "%.2f", tx.amount))|\(tx.merchant)|\(raw.replacingOccurrences(of: "\n", with: " / "))|-|-|\(tx.card)|inc=1\n"
             }
+            // cards, credit limits and transfers between the person's own accounts read from the same messages
+            var d = AppData()
+            d.transactions = found.map { Ledger.transaction(from: $0.0, raw: $0.1, data: AppData(), now: Date(), live: false) }
+            Ledger.linkTransfers(&d)
+            for x in d.transactions where x.isTransfer && x.kind == .debit {
+                let o = d.transactions.first { $0.id == x.transferWith }
+                out += "TRANSFER|\(String(format: "%.2f", x.amountHome))|\(x.poolKey)>\(o?.poolKey ?? "?")|\(x.walletKey)>\(o?.walletKey ?? "?")\n"
+            }
+            for w in Ledger.wallets(d) {
+                out += "WALLET|\(w.id)|\(w.credit ? "credit" : w.isAccount ? "account" : "debit")|n=\(w.count)|left=\(w.limitLeft.map { String(format: "%.2f", $0) } ?? "-")\n"
+            }
         }
         out += "DONE\n"
         try? out.write(to: dump, atomically: true, encoding: .utf8)
@@ -348,6 +359,31 @@ enum Demo {
         d.ratesDate = now
         if s == "add-eur" { d.settings.travelCurrency = "EUR" }
 
+        // a QIB credit card (purchases with the limit left after each) and a payment to it from the current account,
+        // read from the bank's own messages and linked as a transfer between the person's accounts
+        func qib(_ text: String, _ date: Date, _ id: String) {
+            guard let p = SMSParser.parse(text) else { return }
+            var x = Ledger.transaction(from: p, raw: text, data: d, now: date, live: false)
+            x.id = id; x.date = date; x.noTime = false
+            d.transactions.append(x)
+        }
+        let ago = { (n: Int) in cal.date(byAdding: .day, value: -n, to: start) ?? start }
+        qib("Credit Card **6491\nTransaction of QAR 245.00\nAt AMAZON.AE\nCredit Limit: QAR 4,755.00\nFor assistance 44448444", at(ago(4), 14, 10), "demo-cc1")
+        qib("Credit Card **6491\nTransaction of QAR 389.00\nAt NOON.COM\nCredit Limit: QAR 4,366.00\nFor assistance 44448444", at(ago(3), 20, 5), "demo-cc2")
+        qib("Debit transaction of QAR 2,000.00 from Current Account 01***000008 for Credit Card Payment\nNew Balance: QAR 2,318.40",
+            at(ago(1), 9, 15), "demo-tr-out")
+        qib("Credit Card **6491\nPayment of QAR 2,000.00 received. Thank you.\nCredit Limit: QAR 6,366.00\nFor assistance 44448444",
+            at(ago(1), 9, 16), "demo-tr-in")
+        Ledger.linkTransfers(&d)
+        d.cards = [CardMeta(key: "c:6491", name: ar ? "بطاقة السفر" : "Travel card", limit: 10000)]
+        // the same delivery order recorded twice (for the clean-up screen)
+        for (i, mins) in [0, 1].enumerated() {
+            d.transactions.append(Transaction(id: "demo-dup\(i)", date: at(ago(2), 13, 20 + mins), amount: 58.5, amountHome: 58.5, kind: .debit,
+                                              merchant: "Talabat", merchantKey: SMSParser.merchantKey("Talabat"), categoryID: "food", card: "4458",
+                                              bank: "QNB", source: .sms, title: names["Talabat"]))
+        }
+        d.lastBackup = now.addingTimeInterval(-3 * 3600)
+
         // goals, a challenge, and a trip with friends
         let cal2 = Calendar.current
         func ym(_ y: Int, _ m: Int) -> Date? { cal2.date(from: DateComponents(year: y, month: m, day: 15)) }
@@ -406,6 +442,24 @@ enum Demo {
         case "rename": nav.path = [.detail("demo-woqod")]; nav.sheet = .rename("demo-woqod")
         case "newcat-barber": nav.sheet = .newCategory(forTx: nil)
         case "categories": nav.path = [.categories]
+        case "cards": nav.path = [.cards]
+        case "card": nav.path = [.cards, .card("c:6491")]
+        case "card-debit": nav.path = [.cards, .card("c:5")]
+        case "transfer": nav.path = [.detail("demo-tr-out")]
+        case "settings-data": nav.path = [.settings]
+        case "dupes": nav.path = [.settings, .dupes]
+        case "trips": nav.tab = .analytics; nav.path = [.trips]
+        case "trip":
+            nav.tab = .analytics
+            var path: [Route] = [.trips]
+            if let t = Ledger.trips(Store.shared.data).first { path.append(.trip(t.id)) }
+            nav.path = path
+        case "backup":
+            // two backups to list (the simulator's own folder; the real data file is never touched in this mode)
+            let now = Date()
+            _ = try? Backup.write(Store.shared.data, now: now.addingTimeInterval(-3 * 3600))
+            _ = try? Backup.write(Store.shared.data, now: now.addingTimeInterval(-27 * 3600), note: "before-restore")
+            nav.path = [.settings, .backup]
         default: break
         }
     }

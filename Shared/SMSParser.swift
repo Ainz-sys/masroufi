@@ -17,6 +17,8 @@ struct ParsedSMS {
     var normalized: String
     /// What was read (merchant, card, account, date, amounts) as ranges in `normalized`, for highlighting.
     var marks: [NSRange] = []
+    /// A credit card's limit still free after this purchase ("Credit Limit: QAR 1,437.49").
+    var limitLeft: Double? = nil
 }
 
 // MARK: - Regex helpers
@@ -84,6 +86,10 @@ enum SMSParser {
 
     static let skipRE = rx(#"\b(?:otp|one[\s-]?time\s+(?:password|passcode|pin)|verification\s+code|activation\s+code|do\s+not\s+share|never\s+share)\b|رمز\s+(?:التحقق|التفعيل|الدخول|سري)|كلمة\s+(?:المرور|السر)\s+لمرة|لا\s+تشارك"#)
     static let declinedRE = rx(#"\b(?:declined|unsuccessful|failed|rejected|insufficient|not\s+(?:been\s+)?(?:processed|completed|approved)|could\s+not)\b|مرفوض|رفض|لم\s+تتم|لم\s+يتم|غير\s+ناجح|فشل|رصيد\s+غير\s+كاف"#)
+    static let paymentInRE = rx(#"\bpayment\b[^\n]{0,60}?\breceived\b|\breceived\b[^\n]{0,30}?\bpayment\b|thank\s+you\s+for\s+(?:your\s+)?payment|تم\s+استلام\s+(?:دفعة|سداد|مبلغ\s+السداد)"#)
+    static let cardWordRE = rx(#"\bcard\b|بطاق"#)
+    /// "Payment of QAR 500 received for Credit Card **6491": money arriving on a card from the person's account.
+    static func isCardPaymentIn(_ s: String) -> Bool { paymentInRE.test(s) && cardWordRE.test(s) }
     static let creditRE = rx(#"\b(?:credited|credit(?!\s*card)(?:ed)?\s+(?:of|to|in|transaction)|deposit(?:ed)?|received|salary|refund(?:ed)?|reversal|reversed|cash\s*back|inward|transfer\s+from|added\s+to)\b|إيداع|ايداع|أودع|اودع|تمت?\s+إضافة|اضافة\s+مبلغ|راتب|استرداد|استرجاع|مرتجع|حوالة\s+واردة|تحويل\s+وارد|دائن"#)
     static let debitRE = rx(#"\b(?:debit(?:ed)?|purchase[sd]?|spent|paid|payment|withdrawn|withdrawal|atm|pos|used\s+(?:for|at)|charged|transfer(?:red)?\s+to|sent\s+to|outward|deducted)\b|شراء|مشتريات|خصم|سحب|دفع|سداد|مدين|حوالة\s+صادرة|تحويل\s+صادر|استخدام\s+بطاقت|تم\s+استخدام"#)
     static let promoRE = rx(#"\b(?:offer|promo|discount|win|enjoy|get\s+\d+%|cashback\s+up\s+to|apply\s+now|click|visit)\b|عرض|خصم\s+\d+\s?%|اربح|استمتع|سارع"#)
@@ -292,6 +298,7 @@ enum SMSParser {
         var kind: TxKind = .debit
         if let c = creditM, debitM == nil || c.range.location < debitM!.range.location { kind = .credit }
         if debitTxRE.test(s) { kind = .debit }
+        else if paymentInRE.test(s) && cardWordRE.test(s) { kind = .credit }   // "Payment of QAR 500 received for Credit Card": money arriving on the card
         if reversalRE.test(s) { kind = .credit }   // "…transaction of QAR 130 at UBER has been reversed": money coming back
 
         var merchant = ""
@@ -334,7 +341,8 @@ enum SMSParser {
         return ParsedSMS(kind: kind, amount: main.val, currency: main.cur, amountHome: (amountHome * 100).rounded() / 100,
                          merchant: merchant, merchantKey: merchantKey(merchant), card: card, account: account,
                          balance: balance, date: date?.0, hasTime: date?.1 ?? false, bank: bank, normalized: s,
-                         marks: marks.sorted { $0.location < $1.location })
+                         marks: marks.sorted { $0.location < $1.location },
+                         limitLeft: pairs.first(where: { $0.isLimit && $0.cur == home })?.val)
     }
 
     /// Splits pasted text that may contain several messages.
