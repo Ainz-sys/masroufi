@@ -5,8 +5,39 @@ import UniformTypeIdentifiers
 // MARK: - Trips
 
 extension Ledger.Trip {
+    static let cityAR: [String: String] = [
+        "london": "لندن", "manchester": "مانشستر", "newcastle": "نيوكاسل", "gateshead": "نيوكاسل", "birmingham": "برمنغهام",
+        "edinburgh": "إدنبرة", "glasgow": "غلاسكو", "liverpool": "ليفربول", "leeds": "ليدز", "oxford": "أكسفورد", "cambridge": "كامبريدج",
+        "bristol": "بريستول", "heathrow": "لندن", "gatwick": "لندن", "paris": "باريس", "lyon": "ليون", "cannes": "كان",
+        "madrid": "مدريد", "barcelona": "برشلونة", "malaga": "مالقا", "marbella": "ماربيا", "rome": "روما", "milan": "ميلانو",
+        "milano": "ميلانو", "venice": "البندقية", "florence": "فلورنسا", "firenze": "فلورنسا", "amsterdam": "أمستردام",
+        "schiphol": "أمستردام", "brussels": "بروكسل", "berlin": "برلين", "munich": "ميونخ", "frankfurt": "فرانكفورت",
+        "vienna": "فيينا", "wien": "فيينا", "zurich": "زيورخ", "geneva": "جنيف", "interlaken": "إنترلاكن", "prague": "براغ",
+        "budapest": "بودابست", "istanbul": "إسطنبول", "antalya": "أنطاليا", "bodrum": "بودروم", "trabzon": "طرابزون",
+        "athens": "أثينا", "lisbon": "لشبونة", "porto": "بورتو", "dublin": "دبلن", "monaco": "موناكو", "dubai": "دبي",
+        "abu dhabi": "أبوظبي", "riyadh": "الرياض", "jeddah": "جدة", "muscat": "مسقط", "salalah": "صلالة", "manama": "المنامة",
+        "kuwait": "الكويت", "cairo": "القاهرة", "beirut": "بيروت", "amman": "عمّان", "baku": "باكو", "tbilisi": "تبليسي",
+        "batumi": "باتومي", "bangkok": "بانكوك", "phuket": "بوكيت", "kuala lumpur": "كوالالمبور", "singapore": "سنغافورة",
+        "bali": "بالي", "maldives": "المالديف", "tokyo": "طوكيو", "seoul": "سيول", "new york": "نيويورك", "los angeles": "لوس أنجلوس",
+        "toronto": "تورونتو", "sarajevo": "سراييفو", "zanzibar": "زنجبار", "marrakech": "مراكش",
+    ]
+    static let country: [String: (String, String)] = [
+        "GBP": ("بريطانيا", "United Kingdom"), "EUR": ("أوروبا", "Europe"), "USD": ("أمريكا", "United States"), "TRY": ("تركيا", "Türkiye"),
+        "CHF": ("سويسرا", "Switzerland"), "SEK": ("السويد", "Sweden"), "NOK": ("النرويج", "Norway"), "DKK": ("الدنمارك", "Denmark"),
+        "PLN": ("بولندا", "Poland"), "CZK": ("التشيك", "Czechia"), "HUF": ("المجر", "Hungary"), "RON": ("رومانيا", "Romania"),
+        "ISK": ("آيسلندا", "Iceland"), "GEL": ("جورجيا", "Georgia"), "AZN": ("أذربيجان", "Azerbaijan"), "SAR": ("السعودية", "Saudi Arabia"),
+        "AED": ("الإمارات", "UAE"), "KWD": ("الكويت", "Kuwait"), "BHD": ("البحرين", "Bahrain"), "OMR": ("عُمان", "Oman"),
+        "JOD": ("الأردن", "Jordan"), "EGP": ("مصر", "Egypt"), "MAD": ("المغرب", "Morocco"), "INR": ("الهند", "India"),
+        "PKR": ("باكستان", "Pakistan"), "THB": ("تايلند", "Thailand"), "MYR": ("ماليزيا", "Malaysia"), "IDR": ("إندونيسيا", "Indonesia"),
+        "SGD": ("سنغافورة", "Singapore"), "JPY": ("اليابان", "Japan"), "CNY": ("الصين", "China"), "KRW": ("كوريا", "Korea"),
+        "AUD": ("أستراليا", "Australia"), "CAD": ("كندا", "Canada"), "ZAR": ("جنوب أفريقيا", "South Africa"),
+    ]
+
+    /// "لندن" / "London", else the country of the money used ("بريطانيا"), else "رحلة برا".
     @MainActor func title(_ store: Store) -> String {
-        if !place.isEmpty { return place }
+        let ar = store.lang == .ar
+        if !place.isEmpty { return ar ? (Self.cityAR[place.lowercased()] ?? place) : place }
+        if let c = Self.country[currency] { return ar ? c.0 : c.1 }
         return currency.isEmpty ? store.t("tripAbroad") : Currency.info(currency).name(store.lang)
     }
     @MainActor func dates(_ store: Store) -> String {

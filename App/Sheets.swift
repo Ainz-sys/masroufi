@@ -117,11 +117,12 @@ struct DetailScreen: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 14) {
-                    Icon3D(name: c.symbol, size: 64, shadow: true)
+                    Icon3D(name: tx.isTransfer ? "transfer" : c.symbol, size: 64, shadow: true)
                     VStack(alignment: .leading, spacing: 2) {
                         Button { nav.sheet = .rename(tx.id) } label: { // tap the name to rename it
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(tx.displayName.isEmpty ? c.name(lang) : tx.displayName).font(.alx(21, .bold)).foregroundStyle(p.label)
+                                Text(tx.isTransfer && tx.title == nil ? store.transferTitle(tx) : tx.displayName.isEmpty ? c.name(lang) : tx.displayName)
+                                    .font(.alx(21, .bold)).foregroundStyle(p.label)
                                     .multilineTextAlignment(.leading)
                                 Image(systemName: "pencil").font(.system(size: 15, weight: .semibold)).foregroundStyle(Tok.tintInk)
                             }
@@ -175,7 +176,7 @@ struct DetailScreen: View {
                 }
 
                 SurfaceGroup {
-                    if !tx.merchantKey.isEmpty {
+                    if !tx.merchantKey.isEmpty && !tx.isTransfer {
                         ToggleRow(title: store.t("remember", ["c": c.name(lang), "m": tx.displayName.isEmpty ? tx.merchantKey : tx.displayName]), isOn: Binding(
                             get: { store.data.merchantMap[tx.merchantKey] == tx.categoryID },
                             set: { _ in store.toggleRemember(txID) }))

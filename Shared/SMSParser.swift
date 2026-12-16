@@ -121,7 +121,7 @@ enum SMSParser {
     static let cardRE = rx(#"(?:card|بطاقة|بطاقتك)[^0-9*xX•]{0,24}(?:ending\s+(?:with\s+)?|no\.?\s*|المنتهية\s*(?:ب|بـ)?\s*|رقم\s*)?[*xX•.]*\s?(\d{1,4})\b"#)
     static let accountRE = rx(#"(?:account|acct|a/c|حساب|حسابك)[^0-9*xX]{0,24}[0-9*xX]*?(\d{3,4})\b"#)
     static let banks: [(NSRegularExpression, String)] = [
-        (rx(#"\bQNB\b|قطر\s+الوطني"#), "QNB"), (rx(#"\bQIIB\b|الدولي\s+الإسلامي"#), "QIIB"), (rx(#"\bQIB\b|قطر\s+الإسلامي"#), "QIB"),
+        (rx(#"\bQNB\b|قطر\s+الوطني"#), "QNB"), (rx(#"\bQIIB\b|الدولي\s+الإسلامي"#), "QIIB"), (rx(#"\bQIB\b|قطر\s+الإسلامي|\b4419\s?2022\b|\b4444\s?8444\b"#), "QIB"),
         (rx(#"\bCBQ\b|commercial\s*bank|التجاري"#), "CBQ"), (rx(#"doha\s*bank|بنك\s+الدوحة"#), "Doha Bank"), (rx("dukhan|دخان"), "Dukhan Bank"),
         (rx(#"al\s*rayan|الريان"#), "Masraf Al Rayan"), (rx(#"\bahli\b|الأهلي"#), "Ahli Bank"),
     ]

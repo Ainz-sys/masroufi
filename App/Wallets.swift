@@ -91,7 +91,8 @@ struct CardFace: View {
                 .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
                 Spacer(minLength: 6)
                 HStack(spacing: 8) {
-                    Text(wallet.name.isEmpty ? store.walletKind(wallet) : wallet.name)
+                    // the person's name for it; the kind when the bank is already on top
+                    Text(!wallet.name.isEmpty ? wallet.name : wallet.bank.isEmpty ? "" : store.walletKind(wallet))
                         .font(.alx(compact ? 12 : 14, .medium)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
                     Spacer(minLength: 4)
                     Text("\u{200E}•••• " + wallet.last).font(.system(size: compact ? 13 : 16, weight: .semibold, design: .monospaced))
@@ -291,7 +292,7 @@ struct CardScreen: View {
                 HStack(spacing: 10) {
                     stat(store.t("lastCycleS"), Fmt.m0(last.spent), p.label)
                     if st.income > 0 { stat(store.t("inCycleS"), "+" + Fmt.m0(st.income), Tok.positive) }
-                    else { stat(store.t("txCountS"), "\(st.count)", p.label) }
+                    else { stat(store.t("txCountS"), "\(st.count)", p.label, money: false) }
                 }
                 .padding(.horizontal, 18).padding(.top, 16)
 
@@ -359,12 +360,12 @@ struct CardScreen: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    func stat(_ title: String, _ value: String, _ color: Color) -> some View {
+    func stat(_ title: String, _ value: String, _ color: Color, money: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.alx(12.5, relativeTo: .caption)).foregroundStyle(p.label2).lineLimit(1)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("\u{200E}" + value).font(.alx(19, .semibold)).foregroundStyle(color).monospacedDigit()
-                Text(store.t("cur")).font(.alx(12)).foregroundStyle(p.label2)
+                if money { Text(store.t("cur")).font(.alx(12)).foregroundStyle(p.label2) }
             }
             .lineLimit(1).minimumScaleFactor(0.7)
         }
