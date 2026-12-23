@@ -1,0 +1,113 @@
+# Builds مصروفي on GitHub's macOS machines (no Mac needed).
+#  • build: Masroufi.ipa, published on the "ipa" branch (build log on the "logs" branch if it fails)
+#  • shots: when the commit message contains [shots], runs the app in an iPhone simulator and publishes screenshots on the "shots" branch
+name: Build Masroufi
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Generate the Xcode project
+        run: brew install xcodegen && xcodegen generate
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project Masroufi.xcodeproj -scheme Masroufi -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log | tail -n 40
+      - name: Package Masroufi.ipa
+        run: |
+          APP=build/Build/Products/Release-iphoneos/Masroufi.app
+          codesign --force --sign - --entitlements Widget/MasroufiWidget.entitlements "$APP/PlugIns/MasroufiWidget.appex"
+          codesign --force --sign - --entitlements App/Masroufi.entitlements "$APP"
+          mkdir -p Payload && cp -R "$APP" Payload/ && zip -qry Masroufi.ipa Payload
+      - name: Publish Masroufi.ipa on the "ipa" branch
+        run: |
+          mkdir _out && cp Masroufi.ipa _out/ && cd _out
+          git init -q -b ipa && git add Masroufi.ipa
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "Masroufi.ipa from ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ipa
+      - name: Publish the build log on the "logs" branch
+        if: failure()
+        run: |
+          mkdir -p _log
+          { grep -E "error:|: error" build.log | sort -u | head -150; echo "-----"; tail -n 120 build.log; } > _log/build.log 2>/dev/null || true
+          cd _log && git init -q -b logs && git add -A
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "build log ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" logs
+
+  shots:
+    if: contains(github.event.head_commit.message, '[shots]') || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the Xcode project
+        run: brew install xcodegen && xcodegen generate
+      - name: Pick and boot an iPhone simulator
+        run: |
+          UDID=$(python3 .github/pick_sim.py pro)
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project Masroufi.xcodeproj -scheme Masroufi -configuration Debug -destination "id=$UDID" \
+            -derivedDataPath simbuild CODE_SIGNING_ALLOWED=NO build 2>&1 | tee sim.log | tail -n 30
+      - name: Take screenshots (iPhone Pro, small iPhone, Pro Max, largest text)
+        run: |
+          APP=simbuild/Build/Products/Debug-iphonesimulator/Masroufi.app
+          mkdir -p shots
+          prep() {
+            xcrun simctl boot "$1" >/dev/null 2>&1 || true
+            xcrun simctl bootstatus "$1" -b >/dev/null
+            xcrun simctl ui "$1" appearance dark
+            xcrun simctl status_bar "$1" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+            xcrun simctl install "$1" "$APP"
+            # warm-up launch: a freshly booted simulator renders its first frames slowly
+            xcrun simctl launch "$1" com.masroufi.app -masroufiDemo today -masroufiLang ar -masroufiBG wine >/dev/null 2>&1 || true
+            sleep 15
+            xcrun simctl terminate "$1" com.masroufi.app >/dev/null 2>&1 || true
+          }
+          shoot() { # udid screen lang bg file [card pose "flip,yaw,pitch,scale"] [text size]
+            xcrun simctl terminate "$1" com.masroufi.app >/dev/null 2>&1 || true
+            EXTRA=()
+            if [ -n "$6" ]; then EXTRA+=(-masroufiCardPose "$6"); fi
+            if [ -n "$7" ]; then EXTRA+=(-masroufiText "$7"); fi
+            xcrun simctl launch "$1" com.masroufi.app -masroufiDemo "$2" -masroufiLang "$3" -masroufiBG "$4" "${EXTRA[@]}" >/dev/null
+            sleep 7
+            xcrun simctl io "$1" screenshot "shots/$5.png" >/dev/null
+          }
+          prep "$UDID"
+          # importer test: sample statements → the app reads them → what it understood
+          DATA=$(xcrun simctl get_app_container "$UDID" com.masroufi.app data)
+          mkdir -p "$DATA/Documents/fixtures" && cp .github/fixtures/*.pdf .github/fixtures/*.xlsx .github/fixtures/*.csv .github/fixtures/*.jpg .github/fixtures/*.png "$DATA/Documents/fixtures/" && cp -R .github/fixtures/batch .github/fixtures/paste "$DATA/Documents/fixtures/"
+          shoot "$UDID" import-test en navy import-test
+          for i in $(seq 1 120); do grep -q DONE "$DATA/Documents/importdump.txt" 2>/dev/null && break; sleep 2; done
+          cp "$DATA/Documents/importdump.txt" shots/ 2>/dev/null || echo "no dump" > shots/importdump.txt
+          for s in backup backup-pass settings-data lock cards today add-paste; do
+            shoot "$UDID" "$s" ar wine "$s"
+          done
+          for s in backup backup-pass; do shoot "$UDID" "$s" en navy "en-$s"; done
+          SMALL=$(python3 .github/pick_sim.py small)
+          if [ -n "$SMALL" ]; then
+            prep "$SMALL"
+            for s in lock; do shoot "$SMALL" "$s" ar wine "small-$s"; done
+          fi
+          xcrun simctl list devices booted > shots/devices.txt
+      - name: Publish screenshots on the "shots" branch
+        if: always()
+        run: |
+          mkdir -p shots
+          { grep -E "error:|: error" sim.log | sort -u | head -100; echo "-----"; tail -n 60 sim.log; } > shots/sim.log 2>/dev/null || true
+          cd shots && git init -q -b shots && git add -A
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "screenshots ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" shots

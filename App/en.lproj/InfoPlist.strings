@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "Masroufi";
+"NSCameraUsageDescription" = "Masroufi uses the camera to read a receipt you scan. The photo stays on your iPhone.";
+"NSFaceIDUsageDescription" = "Masroufi uses Face ID to lock the app, so only you can see your spending.";
