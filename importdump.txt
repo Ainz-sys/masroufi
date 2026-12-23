@@ -1,0 +1,508 @@
+files=21 ocr=en-US,fr-FR,it-IT,de-DE,es-ES,pt-BR,zh-Hans,zh-Hant,yue-Hans,yue-Hant,ko-KR,ja-JP,ru-RU,uk-UA,th-TH,vi-VT,ar-SA,ars-SA,tr-TR,id-ID,cs-CZ,da-DK,nl-NL,no-NO,nn-NO,nb-NO,ms-MY,pl-PL,ro-RO,sv-SE
+## 10_arabic.csv
+RESULT kind=statement bank= rows=3 checked=2/2 scanned=false via= t=0.04
+ROW|2026-11-02 12:00|0|D|58.00|QAR 58.00|شراء طلبات|شراء - طلبات|1942.00|-||inc=1 dup=0 guess=0
+ROW|2026-11-04 12:00|0|C|10000.00|QAR 10000.00|راتب|راتب|11942.00|ok||inc=1 dup=0 guess=0
+ROW|2026-11-06 12:00|0|D|310.25|QAR 310.25|فاتورة كهرماء|فاتورة كهرماء|11631.75|ok||inc=1 dup=0 guess=0
+## 11_qib_real.pdf
+mode=glyphs scanned=false lines=47 t=0.12
+  p0 y795: [30-124 QIB المصرف] [318-481 tnuocكcAش fفo tحnساeبmetatS]
+  p0 y729: [222-261 Customer ID] [282-313 : 1234567]
+  p0 y711: [222-264 Account Type] [282-338 : Savings Account] [370-412 Branch Name] [420-448 : Al Sadd]
+  p0 y693: [222-274 Account Number] [282-341 : 0101-123456-001]
+  p0 y675: [222-250 Currency] [282-342 : Qatari Riyal(QAR)]
+  p0 y657: [222-255 From Date] [282-325 : 01 Nov 2026] [370-394 To Date] [420-463 : 30 Nov 2026]
+  p0 y630: [49-70 التاريخ] [184-212 التفاصيل] [334-350 مدين] [415-430 دائن] [506-528 الرصيد]
+  p0 y619: [50-69 Date] [175-221 Description] [331-353 Debit] [410-435 Credit] [501-533 Balance]
+  p0 y592: [31-77 01 Nov 2026] [99-161 Opening Balance] [535-567 9,320.40]
+  p0 y563: [31-77 02 Nov 2026] [99-265 POS KARAK MAKERS QATAR UNIVERDOH] [359-380 18.00] [535-567 9,302.40]
+  p0 y553: [99-202 QA-000003181245-001000 .]
+  p0 y531: [31-77 02 Nov 2026] [99-267 POS Flat White Cafe DOHQA-028417364511-] [359-380 31.00] [535-567 9,271.40]
+  p0 y521: [99-130 001000 .]
+  p0 y499: [31-77 02 Nov 2026] [99-258 POS BLUE BEAN COFFEE IZGHAWADOH] [359-380 26.00] [535-567 9,245.40]
+  p0 y489: [99-202 QA-000004472910-001000 .]
+  p0 y467: [31-77 02 Nov 2026] [99-253 POS CYBS TALABAT TRADING ECOMW] [359-380 27.00] [535-567 9,218.40]
+  p0 y457: [99-241 QA-724519830266-001000 27.00 QAR]
+  p0 y435: [31-77 02 Nov 2026] [99-238 POS WOQOD - AL WAKRA PS B QA-] [354-380 120.00] [535-567 9,098.40]
+  p0 y425: [99-188 724519306781-001000 .]
+  p0 y403: [31-77 03 Nov 2026] [99-218 SALARY TRANSFER NOV 2026] [423-460 17,250.00] [530-567 26,348.40]
+  p0 y41: [30-64 Generated] [80-107 12/12/26] [160-165 at] [182-206 5:21PM] [515-550 Page 1 of 2]
+  p1 y795: [30-124 QIB المصرف] [318-481 tnuocكcAش fفo tحnساeبmetatS]
+  p1 y729: [222-261 Customer ID] [282-313 : 1234567]
+  p1 y711: [222-264 Account Type] [282-338 : Savings Account] [370-412 Branch Name] [420-448 : Al Sadd]
+  p1 y693: [222-274 Account Number] [282-341 : 0101-123456-001]
+  p1 y675: [222-250 Currency] [282-342 : Qatari Riyal(QAR)]
+  p1 y657: [222-255 From Date] [282-325 : 01 Nov 2026] [370-394 To Date] [420-463 : 30 Nov 2026]
+  p1 y630: [49-70 التاريخ] [184-212 التفاصيل] [334-350 مدين] [415-430 دائن] [506-528 الرصيد]
+  p1 y619: [50-69 Date] [175-221 Description] [331-353 Debit] [410-435 Credit] [501-533 Balance]
+  p1 y592: [31-77 03 Nov 2026] [99-283 POS APPLE.COM/BILL IE-724530918442-001000] [364-380 4.99] [530-567 26,343.41]
+  p1 y582: [99-114 4.99] [124-141 QAR]
+  p1 y560: [31-77 03 Nov 2026] [99-193 QATCH Transfer Charges] [364-380 4.00] [530-567 26,339.41]
+  p1 y531: [31-77 03 Nov 2026] [99-265 Outward QATCH Transfer Family and Friends] [354-380 150.00] [530-567 26,189.41]
+  p1 y521: [99-232 Payments KHALID OMAR M SALEH]
+  p1 y511: [99-238 QA12QNBA000000000012345678901]
+  p1 y501: [99-260 REGISTRATION_ID|0001234567 Client ref:]
+  p1 y491: [99-252 Channel Reference: OMB1781700000001]
+  p1 y469: [31-77 04 Nov 2026] [99-288 POS QATAR RED CRESCENT QA-438201957763-] [359-380 25.00] [530-567 26,164.41]
+  p1 y459: [99-130 001000 .]
+  p1 y437: [31-77 04 Nov 2026] [99-259 POS UBER * PENDING NL-724530117809-] [359-380 38.90] [530-567 26,125.51]
+  p1 y427: [99-173 001000 38.90 QAR]
+  p1 y405: [31-77 05 Nov 2026] [99-242 POS WOQOD - AL SHAMAL PS C QA-] [359-380 60.00] [530-567 26,065.51]
+  p1 y395: [99-188 724530552018-001000 .]
+  p1 y349: [25-296 Tdahtise aocfcthoiusnsttiastecmonesnidt.ered correct if no written objection is received by us within 15 days from the] [322-571 يفعتيبرحاهلذةا اعلدكمشقيافمكصمحيبأحاحإدذاىلهمذيه اصللعناماليعاترتايرضجخىطالايت مصناكلمبناخلاعللى521 ي2و0م2ا9م1ن تا4ريخه.4.]
+  p1 y337: [25-224 If you are not aware of any of these transactions, please call 44192022.]
+RESULT kind=statement bank=QIB rows=12 checked=12/12 scanned=false via=glyphs t=0.19
+ROW|2026-11-02 12:00|0|D|18.00|QAR 18.00|Karak Makers Qatar Univer|POS KARAK MAKERS QATAR UNIVERDOH QA-000003181245-001000 .|9302.40|ok||inc=1 dup=0 guess=0
+ROW|2026-11-02 12:00|0|D|31.00|QAR 31.00|Flat White Cafe|POS Flat White Cafe DOHQA-028417364511-|9271.40|ok||inc=1 dup=0 guess=0
+ROW|2026-11-02 12:00|0|D|26.00|QAR 26.00|Blue Bean Coffee Izghawa|POS BLUE BEAN COFFEE IZGHAWADOH QA-000004472910-001000 .|9245.40|ok||inc=1 dup=0 guess=0
+ROW|2026-11-02 12:00|0|D|27.00|QAR 27.00|Talabat|POS CYBS TALABAT TRADING ECOMW QA-724519830266-001000 27.00 QAR|9218.40|ok||inc=1 dup=0 guess=0
+ROW|2026-11-02 12:00|0|D|120.00|QAR 120.00|WOQOD Al Wakra PS|POS WOQOD - AL WAKRA PS B QA- 724519306781-001000 .|9098.40|ok||inc=1 dup=0 guess=0
+ROW|2026-11-03 12:00|0|C|17250.00|QAR 17250.00|Salary Transfer Nov 2026|SALARY TRANSFER NOV 2026|26348.40|ok||inc=1 dup=0 guess=0
+ROW|2026-11-03 12:00|0|D|4.99|QAR 4.99|Apple.com Bill|POS APPLE.COM/BILL IE-724530918442-001000|26343.41|ok||inc=1 dup=0 guess=0
+ROW|2026-11-03 12:00|0|D|4.00|QAR 4.00|QATCH Transfer Charges|QATCH Transfer Charges|26339.41|ok||inc=1 dup=0 guess=0
+ROW|2026-11-03 12:00|0|D|150.00|QAR 150.00|QATCH Transfer Khalid Omar M Saleh|Outward QATCH Transfer Family and Friends Payments KHALID OMAR M SALEH QA12QNBA000000000012345678901 REGISTRATION_ID/0001234567 Client ref: Channel Reference: OMB1781700000001|26189.41|ok||inc=1 dup=0 guess=0
+ROW|2026-11-04 12:00|0|D|25.00|QAR 25.00|Qatar Red Crescent|POS QATAR RED CRESCENT QA-438201957763-|26164.41|ok||inc=1 dup=0 guess=0
+ROW|2026-11-04 12:00|0|D|38.90|QAR 38.90|Uber|POS UBER * PENDING NL-724530117809- 001000 38.90 QAR|26125.51|ok||inc=1 dup=0 guess=0
+ROW|2026-11-05 12:00|0|D|60.00|QAR 60.00|WOQOD Al Shamal PS|POS WOQOD - AL SHAMAL PS C QA- 724530552018-001000 .|26065.51|ok||inc=1 dup=0 guess=0
+## 12_qib_screenshot.png
+RESULT kind=statement bank=QIB rows=6 checked=5/5 scanned=true via=picture t=10.20
+ROW|2026-11-03 12:00|0|D|4.99|QAR 4.99|Apple.com Bill|POS APPLE.COM/BILL IE-724530918442-001000|26343.41|-||inc=1 dup=0 guess=0
+ROW|2026-11-03 12:00|0|D|4.00|QAR 4.00|QATCH Transfer Charges|QATCH Transfer Charges|26339.41|ok||inc=1 dup=0 guess=0
+ROW|2026-11-03 12:00|0|D|150.00|QAR 150.00|QATCH Transfer Khalid Omar M Saleh|Outward QATCH Transfer Family and Friends Payments KHALID OMAR M SALEH QA12QNBA000000000012345678901 REGISTRATION_ID/0001234567 Client ref: Channel Reference: OMB1781700000001|26189.41|ok||inc=1 dup=0 guess=0
+ROW|2026-11-04 12:00|0|D|25.00|QAR 25.00|Qatar Red Crescent|POS QATAR RED CRESCENT QA-438201957763-|26164.41|ok||inc=1 dup=0 guess=0
+ROW|2026-11-04 12:00|0|D|38.90|QAR 38.90|Uber|POS UBER * PENDING NL-724530117809- 001000 38.90 QAR|26125.51|ok||inc=1 dup=0 guess=0
+ROW|2026-11-05 12:00|0|D|60.00|QAR 60.00|WOQOD Al Shamal PS|POS WOQOD - AL SHAMAL PS C QA- 724530552018-001000.|26065.51|ok||inc=1 dup=0 guess=0
+## 15_sms_ar.jpg
+RESULT kind=messages bank= rows=3 checked=0/0 scanned=true via=messages t=17.87
+regions=3
+  bubble 0: تم خصم مبلغ 92.25 ر.ق من / بطاقتك المنتهية ب 1234 لدى لولو / هايبر ماركت بتاريخ 9 ديسمبر / 2026 الساعة 7:40 م
+  bubble 1: تم خصم مبلغ 35.00 ر.ق من / بطاقتك المنتهية ب 1234 لدى كافيه / الشام
+  bubble 2: تم خصم مبلغ 210.00 ر.ق من / بطاقتك المنتهية ب 1234 لدى / طلبات
+  [-] x0.08-0.18 y0.96-0.98 9:41
+  [-] x0.47-0.53 y0.87-0.88 QNB
+  [T] x0.40-0.60 y0.81-0.83 الخميس ٧:٤١ م
+  [b2] x0.41-0.94 y0.77-0.80 تم خصم مبلغ 92.25 ر.ق من
+  [b2] x0.32-0.94 y0.74-0.77 بطاقتك المنتهية ب 1234 لدى لولو
+  [b2] x0.43-0.94 y0.72-0.75 هايبر ماركت بتاريخ 9 ديسمبر
+  [b2] x0.53-0.94 y0.70-0.72 2026 الساعة 7:40 م
+  [T] x0.40-0.60 y0.66-0.68 أمس ١٠:٠٥ ص
+  [b1] x0.41-0.94 y0.61-0.64 تم خصم مبلغ 35.00 ر.ق من
+  [b1] x0.30-0.94 y0.59-0.62 بطاقتك المنتهية ب 1234 لدى كافيه
+  [b1] x0.83-0.95 y0.57-0.59 الشام
+  [T] x0.42-0.58 y0.52-0.54 اليوم 7:10 م
+  [b0] x0.39-0.94 y0.48-0.51 تم خصم مبلغ 210.00 ر.ق من
+  [b0] x0.41-0.94 y0.46-0.48 بطاقتك المنتهية ب 1234 لدى
+  [b0] x0.82-0.93 y0.43-0.46 طلبات
+  [-] x0.07-0.27 y0.04-0.06 Text Message
+ROW|2026-12-09 19:40|1|D|92.25|QAR 92.25|لولو هايبر ماركت|تم خصم مبلغ 92.25 ر.ق من / بطاقتك المنتهية ب 1234 لدى لولو / هايبر ماركت بتاريخ 9 ديسمبر / 2026 الساعة 7:40 م|-|-|1234|inc=1 dup=0 guess=0
+ROW|2026-12-11 10:05|1|D|35.00|QAR 35.00|كافيه الشام|تم خصم مبلغ 35.00 ر.ق من / بطاقتك المنتهية ب 1234 لدى كافيه / الشام|-|-|1234|inc=1 dup=0 guess=0
+ROW|2026-12-12 18:15|1|D|210.00|QAR 210.00|طلبات|تم خصم مبلغ 210.00 ر.ق من / بطاقتك المنتهية ب 1234 لدى / طلبات|-|-|1234|inc=1 dup=0 guess=0
+## 16_sms_bilingual.jpg
+RESULT kind=messages bank= rows=5 checked=0/0 scanned=true via=messages t=20.77
+regions=6
+  bubble 0: تم استخدام بطاقتك المنتهية ب 1234 / لعملية شراء بمبلغ 210.54 ر.ق لدى / UBER *TRIP 12/12/2026 بتاريخ / 14:22 / Your card ending 1234 was used / for a purchase of QAR 210.54 at / UBER *TRIP on 12/12/2026 14:22
+  bubble 1: تم خصم مبلغ 264.32 ر.ق من بطاقتك / المنتهية ب 1234 لدى لولو هايبرماركت / بتاريخ 16:05 12/12/2026 / Your card ending 1234 was used / for QAR 264.32 at LULU / HYPERMARKET on 12/12/2026 / 16:05
+  bubble 2: تم خصم مبلغ 10.00 ر.ق من بطاقتك / المنتهية ب 1234 لدى قطر الخيرية
+  bubble 3: Your card ending 1234 was used / for QAR 10.00 at QATAR CHARITY
+  bubble 4: Debit card ***3 used for QAR / 12.00 at KARAK HOUSE
+  bubble 5: Debit card ***3 used for QAR / 12.00 at KARAK HOUSE
+  [-] x0.07-0.19 y0.95-0.98 9:41
+  [-] x0.47-0.53 y0.87-0.88 QIB
+  [T] x0.39-0.60 y0.82-0.83 Today 2:23 PM
+  [b5] x0.11-0.68 y0.77-0.80 نم استخدام بطاقتك المنتهية ب 1234
+  [b5] x0.12-0.68 y0.76-0.77 لعملية شراء بمبلغ 210.54 ر.ق لدى
+  [b5] x0.14-0.68 y0.73-0.75 UBER *TRIP 12/12/2026 بتاريخ
+  [b5] x0.57-0.68 y0.71-0.73 14:22
+  [b5] x0.06-0.67 y0.69-0.71 Your card ending 1234 was used
+  [b5] x0.06-0.66 y0.67-0.69 for a purchase of QAR 210.54 at
+  [b5] x0.06-0.68 y0.65-0.67 UBER *TRIP on 12/12/2026 14:22
+  [b1] x0.07-0.67 y0.61-0.63 تم خصم مبلغ 264.32 ر.ق من بطاقتك
+  [b1] x0.07-0.67 y0.58-0.61 المنتهية ب 1234 لدى لولو هايبرماركت
+  [b1] x0.23-0.66 y0.56-0.58 بتاريخ 16:05 12/12/2026
+  [b1] x0.06-0.67 y0.54-0.56 Your card ending 1234 was used
+  [b1] x0.06-0.50 y0.52-0.54 for QAR 264.32 at LULU
+  [b1] x0.06-0.62 y0.50-0.52 HYPERMARKET on 12/12/2026
+  [b1] x0.06-0.17 y0.48-0.50 16:05
+  [T] x0.39-0.60 y0.44-0.45 Today 6:40 PM
+  [b0] x0.06-0.65 y0.38-0.42 المنتهة 1234 د3 قطر الخيرافنك
+  [b3] x0.06-0.67 y0.33-0.36 Your card ending 1234 was used
+  [b3] x0.06-0.69 y0.32-0.34 for QAR 10.00 at QATAR CHARITY
+  [b4] x0.06-0.60 y0.28-0.30 Debit card ***3 used for QAR
+  [b4] x0.06-0.50 y0.26-0.27 12.00 at KARAK HOUSE
+  [b2] x0.06-0.60 y0.22-0.24 Debit card ***3 used for QAR
+  [b2] x0.06-0.50 y0.19-0.21 12.00 at KARAK HOUSE
+  [-] x0.08-0.27 y0.04-0.06 Text Message
+ROW|2026-12-12 14:22|1|D|210.54|QAR 210.54|UBER TRIP|تم استخدام بطاقتك المنتهية ب 1234 / لعملية شراء بمبلغ 210.54 ر.ق لدى / UBER *TRIP 12/12/2026 بتاريخ / 14:22 / purchase of QAR 210.54 at / UBER *TRIP on 12/12/2026 14:22|-|-|1234|inc=1 dup=0 guess=0
+ROW|2026-12-12 16:05|1|D|264.32|QAR 264.32|LULU Hypermarket|تم خصم مبلغ 264.32 ر.ق من بطاقتك / المنتهية ب 1234 لدى لولو هايبرماركت / بتاريخ 16:05 12/12/2026 / Your card ending 1234 was used / for QAR 264.32 at LULU / HYPERMARKET on 12/12/2026 / 16:05|-|-|1234|inc=1 dup=0 guess=0
+ROW|2026-12-12 18:40|1|D|10.00|QAR 10.00|QATAR Charity|تم خصم مبلغ 10.00 ر.ق من بطاقتك / المنتهية ب 1234 لدى قطر الخيرية / Your card ending 1234 was used / for QAR 10.00 at QATAR CHARITY|-|-|1234|inc=1 dup=0 guess=0
+ROW|2026-12-12 12:00|0|D|12.00|QAR 12.00|KARAK HOUSE|Debit card ***3 used for QAR / 12.00 at KARAK HOUSE|-|-|3|inc=1 dup=0 guess=0
+ROW|2026-12-12 12:00|0|D|12.00|QAR 12.00|KARAK HOUSE|Debit card ***3 used for QAR / 12.00 at KARAK HOUSE|-|-|3|inc=1 dup=0 guess=0
+## 1_qnb.pdf
+mode=glyphs scanned=false lines=31 t=0.02
+  p0 y815: [30-207 QNB - Qatar National Bank]
+  p0 y794: [30-254 Statement of Account - Current Account 0012-345678-001]
+  p0 y782: [30-153 Period 01/10/2026 to 31/10/2026]
+  p0 y764: [30-132 Opening balance 9,480.25]
+  p0 y744: [30-48 Date] [92-135 Value Date] [154-200 Description] [398-420 Debit] [465-490 Credit] [527-560 Balance]
+  p0 y724: [30-72 01/10/2026] [92-134 01/10/2026] [154-267 SALARY CREDIT - SEP 2026] [452-490 22,500.00] [522-560 31,980.25]
+  p0 y704: [30-72 02/10/2026] [92-134 03/10/2026] [154-336 POS PURCHASE CARREFOUR CITY CENTER] [394-420 312.75] [522-560 31,667.50]
+  p0 y693: [154-237 DOHA QA XXXX1234]
+  p0 y673: [30-72 03/10/2026] [92-134 03/10/2026] [154-260 APPLE.COM/BILL CORK IE] [403-420 3.99] [522-560 31,663.51]
+  p0 y653: [30-72 05/10/2026] [92-134 05/10/2026] [154-299 ATM WITHDRAWAL QNB WEST BAY] [394-420 500.00] [522-560 31,163.51]
+  p0 y633: [30-72 07/10/2026] [92-134 08/10/2026] [154-290 POS PURCHASE NOVO CINEMAS] [394-420 135.00] [522-560 31,028.51]
+  p0 y622: [154-237 DOHA QA XXXX1234]
+  p0 y602: [30-72 09/10/2026] [92-134 09/10/2026] [154-241 REFUND AMAZON.AE] [468-490 89.00] [522-560 31,117.51]
+  p0 y582: [30-72 10/10/2026] [92-134 11/10/2026] [154-226 ZARA MADRID ES] [394-420 341.18] [522-560 30,776.33]
+  p0 y571: [154-248 EUR 79.95 RATE 4.2675]
+  p0 y551: [30-72 12/10/2026] [92-134 12/10/2026] [154-261 OOREDOO BILL PAYMENT] [394-420 349.00] [522-560 30,427.33]
+  p0 y42: [270-313 Page 1 of 2]
+  p1 y815: [30-207 QNB - Qatar National Bank]
+  p1 y794: [30-254 Statement of Account - Current Account 0012-345678-001]
+  p1 y782: [30-153 Period 01/10/2026 to 31/10/2026]
+  p1 y744: [30-48 Date] [92-135 Value Date] [154-200 Description] [398-420 Debit] [465-490 Credit] [527-560 Balance]
+  p1 y724: [30-72 14/10/2026] [92-134 14/10/2026] [154-262 TALABAT DOHA XXXX1234] [398-420 58.50] [522-560 30,368.83]
+  p1 y704: [30-72 15/10/2026] [92-134 16/10/2026] [154-264 IKEA DOHA FESTIVAL CITY] [386-420 1,240.00] [522-560 29,128.83]
+  p1 y684: [30-72 18/10/2026] [92-134 18/10/2026] [154-282 TRANSFER TO MOHAMMED ALI] [386-420 2,000.00] [522-560 27,128.83]
+  p1 y673: [154-211 REF 99812733]
+  p1 y653: [30-72 20/10/2026] [92-134 20/10/2026] [154-240 WOQOD AL SADD PS] [394-420 180.00] [522-560 26,948.83]
+  p1 y633: [30-72 22/10/2026] [92-134 22/10/2026] [154-239 CASH DEPOSIT CDM] [456-490 1,000.00] [522-560 27,948.83]
+  p1 y613: [30-72 25/10/2026] [92-134 26/10/2026] [154-286 LULU HYPERMARKET GHARAFA] [394-420 427.30] [522-560 27,521.53]
+  p1 y583: [154-219 Closing balance] [522-560 27,521.53]
+  p1 y569: [154-201 Total debits] [386-420 5,547.72]
+  p1 y42: [270-313 Page 2 of 2]
+RESULT kind=statement bank=QNB rows=14 checked=14/14 scanned=false via=glyphs t=0.06
+ROW|2026-10-01 12:00|0|C|22500.00|QAR 22500.00|Salary Credit Sep 2026|SALARY CREDIT - SEP 2026|31980.25|ok||inc=1 dup=0 guess=0
+ROW|2026-10-02 12:00|0|D|312.75|QAR 312.75|Carrefour City Center|POS PURCHASE CARREFOUR CITY CENTER DOHA QA XXXX1234|31667.50|ok|1234|inc=1 dup=0 guess=0
+ROW|2026-10-03 12:00|0|D|3.99|QAR 3.99|Apple.com Bill|APPLE.COM/BILL CORK IE|31663.51|ok||inc=1 dup=0 guess=0
+ROW|2026-10-05 12:00|0|D|500.00|QAR 500.00|ATM Withdrawal QNB West Bay|ATM WITHDRAWAL QNB WEST BAY|31163.51|ok||inc=1 dup=0 guess=0
+ROW|2026-10-07 12:00|0|D|135.00|QAR 135.00|Novo Cinemas|POS PURCHASE NOVO CINEMAS DOHA QA XXXX1234|31028.51|ok|1234|inc=1 dup=0 guess=0
+ROW|2026-10-09 12:00|0|C|89.00|QAR 89.00|Refund Amazon.ae|REFUND AMAZON.AE|31117.51|ok||inc=1 dup=0 guess=0
+ROW|2026-10-10 12:00|0|D|341.18|EUR 79.95|Zara|ZARA MADRID ES EUR 79.95 RATE 4.2675|30776.33|ok||inc=1 dup=0 guess=0
+ROW|2026-10-12 12:00|0|D|349.00|QAR 349.00|Ooredoo Bill Payment|OOREDOO BILL PAYMENT|30427.33|ok||inc=1 dup=0 guess=0
+ROW|2026-10-14 12:00|0|D|58.50|QAR 58.50|Talabat|TALABAT DOHA XXXX1234|30368.83|ok|1234|inc=1 dup=0 guess=0
+ROW|2026-10-15 12:00|0|D|1240.00|QAR 1240.00|IKEA Doha Festival City|IKEA DOHA FESTIVAL CITY|29128.83|ok||inc=1 dup=0 guess=0
+ROW|2026-10-18 12:00|0|D|2000.00|QAR 2000.00|Transfer To Mohammed Ali|TRANSFER TO MOHAMMED ALI REF 99812733|27128.83|ok||inc=1 dup=0 guess=0
+ROW|2026-10-20 12:00|0|D|180.00|QAR 180.00|WOQOD Al Sadd PS|WOQOD AL SADD PS|26948.83|ok||inc=1 dup=0 guess=0
+ROW|2026-10-22 12:00|0|C|1000.00|QAR 1000.00|Cash Deposit CDM|CASH DEPOSIT CDM|27948.83|ok||inc=1 dup=0 guess=0
+ROW|2026-10-25 12:00|0|D|427.30|QAR 427.30|Lulu Hypermarket Gharafa|LULU HYPERMARKET GHARAFA|27521.53|ok||inc=1 dup=0 guess=0
+## 2_cbq_card.pdf
+mode=glyphs scanned=false lines=15 t=0.01
+  p0 y813: [30-288 Commercial Bank - Credit Card Statement]
+  p0 y794: [30-182 Card Number 4532 XXXX XXXX 7788]
+  p0 y782: [30-147 Statement Date 15-Nov-2026] [159-290 Payment Due Date 05-Dec-2026]
+  p0 y770: [30-137 Previous Balance 2,950.00] [150-254 Minimum Payment 150.00]
+  p0 y737: [30-103 Transaction Date] [115-170 Posting Date] [190-239 Description] [399-470 Original Amount] [502-565 Amount (QAR)]
+  p0 y717: [30-80 16-Oct-2026] [115-165 17-Oct-2026] [190-285 NOON.COM DUBAI AE] [537-565 245.00]
+  p0 y701: [30-80 18-Oct-2026] [115-165 19-Oct-2026] [190-324 HOTEL DE PARIS MONACO MC] [420-470 EUR 412.00] [529-565 1,758.21]
+  p0 y685: [30-80 18-Oct-2026] [115-165 20-Oct-2026] [190-285 UBER *TRIP PARIS FR] [425-470 EUR 23.40] [542-565 99.86]
+  p0 y669: [30-80 21-Oct-2026] [115-165 21-Oct-2026] [190-342 PAYMENT RECEIVED - THANK YOU] [514-565 3,000.00 CR]
+  p0 y653: [30-80 22-Oct-2026] [115-165 23-Oct-2026] [190-291 HARRODS LONDON GB] [420-470 GBP 150.00] [537-565 731.40]
+  p0 y637: [30-80 25-Oct-2026] [115-165 25-Oct-2026] [190-250 NETFLIX.COM] [542-565 45.00]
+  p0 y621: [30-80 27-Oct-2026] [115-165 28-Oct-2026] [190-281 REFUND UBER *TRIP] [425-470 EUR 23.40] [526-565 99.86 CR]
+  p0 y605: [30-82 02-Nov-2026] [115-167 03-Nov-2026] [190-263 TALABAT QATAR] [542-565 64.50]
+  p0 y589: [30-82 05-Nov-2026] [115-167 06-Nov-2026] [190-246 ANNUAL FEE] [537-565 300.00]
+  p0 y553: [30-140 Total new balance 1,175.15]
+RESULT kind=statement bank=CBQ rows=9 checked=0/0 scanned=false via=glyphs t=0.15
+ROW|2026-10-16 12:00|0|D|245.00|QAR 245.00|Noon.com|NOON.COM DUBAI AE|-|-||inc=1 dup=0 guess=0
+ROW|2026-10-18 12:00|0|D|1758.21|EUR 412.00|Hotel De Paris|HOTEL DE PARIS MONACO MC|-|-||inc=1 dup=0 guess=0
+ROW|2026-10-18 12:00|0|D|99.86|EUR 23.40|Uber Trip|UBER *TRIP PARIS FR|-|-||inc=1 dup=0 guess=0
+ROW|2026-10-21 12:00|0|C|3000.00|QAR 3000.00|Payment Received Thank You|PAYMENT RECEIVED - THANK YOU|-|-||inc=1 dup=0 guess=0
+ROW|2026-10-22 12:00|0|D|731.40|GBP 150.00|Harrods|HARRODS LONDON GB|-|-||inc=1 dup=0 guess=0
+ROW|2026-10-25 12:00|0|D|45.00|QAR 45.00|Netflix.com|NETFLIX.COM|-|-||inc=1 dup=0 guess=0
+ROW|2026-10-27 12:00|0|C|99.86|EUR 23.40|Refund Uber Trip|REFUND UBER *TRIP|-|-||inc=1 dup=0 guess=0
+ROW|2026-11-02 12:00|0|D|64.50|QAR 64.50|Talabat|TALABAT QATAR|-|-||inc=1 dup=0 guess=0
+ROW|2026-11-05 12:00|0|D|300.00|QAR 300.00|Annual Fee|ANNUAL FEE|-|-||inc=1 dup=0 guess=0
+## 3_qib_arabic.pdf
+mode=glyphs scanned=false lines=11 t=0.02
+  p0 y813: [30-51 Qat]
+  p0 y794: [30-111 tnمصرف قطر الإسلامي] [518-564 كشف حساب]
+  p0 y762: [30-52 التاريخ] [100-118 البيان] [382-400 مدين] [465-480 دائن] [536-559 الرصيد]
+  p0 y751: [30-50 Date] [100-148 Description] [377-400 Debit] [454-480 Credit] [526-559 Balance]
+  p0 y730: [30-78 01/10/2026] [100-225 رصيد افتتاحي Opening Balance] [522-559 3,250.00]
+  p0 y714: [30-78 05/10/2026] [100-162 راتب شهر سبتمبر] [436-480 18,000.00] [516-560 21,250.00]
+  p0 y698: [30-78 06/10/2026] [100-183 شراء - لولو هايبرماركت] [370-400 256.75] [516-560 20,993.25]
+  p0 y682: [30-78 08/10/2026] [100-200 POS AL MEERA MARKET] [375-400 64.20] [516-560 20,929.05]
+  p0 y666: [30-78 11/10/2026] [100-155 تحويل إلى أحمد] [362-399 1,500.00] [516-560 19,429.05]
+  p0 y650: [30-78 13/10/2026] [100-168 KAHRAMAA BILL] [370-400 410.00] [516-560 19,019.05]
+  p0 y634: [30-78 15/10/2026] [100-162 استرجاع - أمازون] [450-480 120.00] [516-560 19,139.05]
+RESULT kind=statement bank= rows=6 checked=6/6 scanned=false via=glyphs t=0.03
+ROW|2026-10-05 12:00|0|C|18000.00|QAR 18000.00|راتب شهر سبتمبر|راتب شهر سبتمبر|21250.00|ok||inc=1 dup=0 guess=0
+ROW|2026-10-06 12:00|0|D|256.75|QAR 256.75|شراء لولو هايبرماركت|شراء - لولو هايبرماركت|20993.25|ok||inc=1 dup=0 guess=0
+ROW|2026-10-08 12:00|0|D|64.20|QAR 64.20|Al Meera Market|POS AL MEERA MARKET|20929.05|ok||inc=1 dup=0 guess=0
+ROW|2026-10-11 12:00|0|D|1500.00|QAR 1500.00|تحويل إلى أحمد|تحويل إلى أحمد|19429.05|ok||inc=1 dup=0 guess=0
+ROW|2026-10-13 12:00|0|D|410.00|QAR 410.00|Kahramaa Bill|KAHRAMAA BILL|19019.05|ok||inc=1 dup=0 guess=0
+ROW|2026-10-15 12:00|0|C|120.00|QAR 120.00|استرجاع أمازون|استرجاع - أمازون|19139.05|ok||inc=1 dup=0 guess=0
+## 4_doha_mono.pdf
+mode=glyphs scanned=false lines=11 t=0.02
+  p0 y812: [30-148 DOHA BANK Q.P.S.C.] [168-300 STATEMENT OF ACCOUNT]
+  p0 y797: [30-137 A/C NO 0123-456789-0] [154-219 CURRENCY QAR]
+  p0 y772: [30-51 Date] [84-143 Particulars] [267-300 Chq No] [348-381 Amount] [418-456 Balance]
+  p0 y766: [30-456 -------------------------------------------------------------------------------]
+  p0 y754: [84-143 Balance B/F] [413-456 8,500.00]
+  p0 y742: [30-73 02/10/26] [84-219 POS-LULU HYPERMARKET DOHA] [343-381 -152.40] [413-456 8,347.60]
+  p0 y730: [30-73 04/10/26] [84-127 CHQ PAID] [267-300 000123] [332-381 -2,500.00] [413-456 5,847.60]
+  p0 y718: [30-73 06/10/26] [84-202 SALARY TRANSFER INWARD] [327-381 +15,000.00] [408-456 20,847.60]
+  p0 y706: [30-73 09/10/26] [84-186 ATM CASH WITHDRAWAL] [332-381 -1,000.00] [408-456 19,847.60]
+  p0 y694: [30-73 11/10/26] [84-186 VODAFONE QATAR BILL] [343-381 -250.00] [408-456 19,597.60]
+  p0 y682: [30-73 14/10/26] [84-186 POS-STARBUCKS PEARL] [348-381 -28.00] [408-456 19,569.60]
+RESULT kind=statement bank=Doha Bank rows=6 checked=6/6 scanned=false via=glyphs t=0.05
+ROW|2026-10-02 12:00|0|D|152.40|QAR 152.40|Lulu Hypermarket|POS-LULU HYPERMARKET DOHA|8347.60|ok||inc=1 dup=0 guess=0
+ROW|2026-10-04 12:00|0|D|2500.00|QAR 2500.00|CHQ Paid|CHQ PAID|5847.60|ok||inc=1 dup=0 guess=0
+ROW|2026-10-06 12:00|0|C|15000.00|QAR 15000.00|Salary Transfer|SALARY TRANSFER INWARD|20847.60|ok||inc=1 dup=0 guess=0
+ROW|2026-10-09 12:00|0|D|1000.00|QAR 1000.00|ATM Cash Withdrawal|ATM CASH WITHDRAWAL|19847.60|ok||inc=1 dup=0 guess=0
+ROW|2026-10-11 12:00|0|D|250.00|QAR 250.00|Vodafone Qatar Bill|VODAFONE QATAR BILL|19597.60|ok||inc=1 dup=0 guess=0
+ROW|2026-10-14 12:00|0|D|28.00|QAR 28.00|Starbucks Pearl|POS-STARBUCKS PEARL|19569.60|ok||inc=1 dup=0 guess=0
+## 5_statement.xlsx
+RESULT kind=statement bank=Doha Bank rows=6 checked=5/5 scanned=false via= t=0.03
+ROW|2026-09-01 12:00|0|C|20000.00|QAR 20000.00|Salary|SALARY|25000.00|-||inc=1 dup=0 guess=0
+ROW|2026-09-03 12:00|0|D|187.25|QAR 187.25|Family Food Centre|POS FAMILY FOOD CENTRE|24812.75|ok||inc=1 dup=0 guess=0
+ROW|2026-09-04 12:00|0|D|3450.00|QAR 3450.00|Qatar Airways|QATAR AIRWAYS DOHA|21362.75|ok||inc=1 dup=0 guess=0
+ROW|2026-09-10 12:00|0|D|600.00|QAR 600.00|Mobile Transfer To Sara|MOBILE TRANSFER TO SARA|20762.75|ok||inc=1 dup=0 guess=0
+ROW|2026-09-15 12:00|0|C|3450.00|QAR 3450.00|Refund Qatar Airways|REFUND QATAR AIRWAYS|24212.75|ok||inc=1 dup=0 guess=0
+ROW|2026-09-20 12:00|0|D|19.99|QAR 19.99|Spotify|SPOTIFY|24192.76|ok||inc=1 dup=0 guess=0
+## 6_statement.csv
+RESULT kind=statement bank= rows=5 checked=4/4 scanned=false via= t=0.02
+ROW|2026-11-02 12:00|0|D|95.50|QAR 95.50|Al Jazira Supermarket|POS AL JAZIRA SUPERMARKET, DOHA|10904.50|-||inc=1 dup=0 guess=0
+ROW|2026-11-05 12:00|0|D|32.00|QAR 32.00|Uber Trip Help.uber.com|UBER *TRIP HELP.UBER.COM|10872.50|ok||inc=1 dup=0 guess=0
+ROW|2026-11-07 12:00|0|C|12.35|QAR 12.35|Interest Credit|INTEREST CREDIT|10884.85|ok||inc=1 dup=0 guess=0
+ROW|2026-11-10 12:00|0|D|389.00|QAR 389.00|Doha Festival City H&M|DOHA FESTIVAL CITY - H&M|10495.85|ok||inc=1 dup=0 guess=0
+ROW|2026-11-12 12:00|0|C|750.00|QAR 750.00|Transfer From Khalid|TRANSFER FROM KHALID|11245.85|ok||inc=1 dup=0 guess=0
+## 7_qnb_locked.pdf
+mode=glyphs scanned=false lines=31 t=0.03
+  p0 y815: [30-207 QNB - Qatar National Bank]
+  p0 y794: [30-254 Statement of Account - Current Account 0012-345678-001]
+  p0 y782: [30-153 Period 01/10/2026 to 31/10/2026]
+  p0 y764: [30-132 Opening balance 9,480.25]
+  p0 y744: [30-48 Date] [92-135 Value Date] [154-200 Description] [398-420 Debit] [465-490 Credit] [527-560 Balance]
+  p0 y724: [30-72 01/10/2026] [92-134 01/10/2026] [154-267 SALARY CREDIT - SEP 2026] [452-490 22,500.00] [522-560 31,980.25]
+  p0 y704: [30-72 02/10/2026] [92-134 03/10/2026] [154-336 POS PURCHASE CARREFOUR CITY CENTER] [394-420 312.75] [522-560 31,667.50]
+  p0 y693: [154-237 DOHA QA XXXX1234]
+  p0 y673: [30-72 03/10/2026] [92-134 03/10/2026] [154-260 APPLE.COM/BILL CORK IE] [403-420 3.99] [522-560 31,663.51]
+  p0 y653: [30-72 05/10/2026] [92-134 05/10/2026] [154-299 ATM WITHDRAWAL QNB WEST BAY] [394-420 500.00] [522-560 31,163.51]
+  p0 y633: [30-72 07/10/2026] [92-134 08/10/2026] [154-290 POS PURCHASE NOVO CINEMAS] [394-420 135.00] [522-560 31,028.51]
+  p0 y622: [154-237 DOHA QA XXXX1234]
+  p0 y602: [30-72 09/10/2026] [92-134 09/10/2026] [154-241 REFUND AMAZON.AE] [468-490 89.00] [522-560 31,117.51]
+  p0 y582: [30-72 10/10/2026] [92-134 11/10/2026] [154-226 ZARA MADRID ES] [394-420 341.18] [522-560 30,776.33]
+  p0 y571: [154-248 EUR 79.95 RATE 4.2675]
+  p0 y551: [30-72 12/10/2026] [92-134 12/10/2026] [154-261 OOREDOO BILL PAYMENT] [394-420 349.00] [522-560 30,427.33]
+  p0 y42: [270-313 Page 1 of 2]
+  p1 y815: [30-207 QNB - Qatar National Bank]
+  p1 y794: [30-254 Statement of Account - Current Account 0012-345678-001]
+  p1 y782: [30-153 Period 01/10/2026 to 31/10/2026]
+  p1 y744: [30-48 Date] [92-135 Value Date] [154-200 Description] [398-420 Debit] [465-490 Credit] [527-560 Balance]
+  p1 y724: [30-72 14/10/2026] [92-134 14/10/2026] [154-262 TALABAT DOHA XXXX1234] [398-420 58.50] [522-560 30,368.83]
+  p1 y704: [30-72 15/10/2026] [92-134 16/10/2026] [154-264 IKEA DOHA FESTIVAL CITY] [386-420 1,240.00] [522-560 29,128.83]
+  p1 y684: [30-72 18/10/2026] [92-134 18/10/2026] [154-282 TRANSFER TO MOHAMMED ALI] [386-420 2,000.00] [522-560 27,128.83]
+  p1 y673: [154-211 REF 99812733]
+  p1 y653: [30-72 20/10/2026] [92-134 20/10/2026] [154-240 WOQOD AL SADD PS] [394-420 180.00] [522-560 26,948.83]
+  p1 y633: [30-72 22/10/2026] [92-134 22/10/2026] [154-239 CASH DEPOSIT CDM] [456-490 1,000.00] [522-560 27,948.83]
+  p1 y613: [30-72 25/10/2026] [92-134 26/10/2026] [154-286 LULU HYPERMARKET GHARAFA] [394-420 427.30] [522-560 27,521.53]
+  p1 y583: [154-219 Closing balance] [522-560 27,521.53]
+  p1 y569: [154-201 Total debits] [386-420 5,547.72]
+  p1 y42: [270-313 Page 2 of 2]
+locked, trying the password
+RESULT kind=statement bank=QNB rows=14 checked=14/14 scanned=false via=glyphs t=0.08
+ROW|2026-10-01 12:00|0|C|22500.00|QAR 22500.00|Salary Credit Sep 2026|SALARY CREDIT - SEP 2026|31980.25|ok||inc=1 dup=0 guess=0
+ROW|2026-10-02 12:00|0|D|312.75|QAR 312.75|Carrefour City Center|POS PURCHASE CARREFOUR CITY CENTER DOHA QA XXXX1234|31667.50|ok|1234|inc=1 dup=0 guess=0
+ROW|2026-10-03 12:00|0|D|3.99|QAR 3.99|Apple.com Bill|APPLE.COM/BILL CORK IE|31663.51|ok||inc=1 dup=0 guess=0
+ROW|2026-10-05 12:00|0|D|500.00|QAR 500.00|ATM Withdrawal QNB West Bay|ATM WITHDRAWAL QNB WEST BAY|31163.51|ok||inc=1 dup=0 guess=0
+ROW|2026-10-07 12:00|0|D|135.00|QAR 135.00|Novo Cinemas|POS PURCHASE NOVO CINEMAS DOHA QA XXXX1234|31028.51|ok|1234|inc=1 dup=0 guess=0
+ROW|2026-10-09 12:00|0|C|89.00|QAR 89.00|Refund Amazon.ae|REFUND AMAZON.AE|31117.51|ok||inc=1 dup=0 guess=0
+ROW|2026-10-10 12:00|0|D|341.18|EUR 79.95|Zara|ZARA MADRID ES EUR 79.95 RATE 4.2675|30776.33|ok||inc=1 dup=0 guess=0
+ROW|2026-10-12 12:00|0|D|349.00|QAR 349.00|Ooredoo Bill Payment|OOREDOO BILL PAYMENT|30427.33|ok||inc=1 dup=0 guess=0
+ROW|2026-10-14 12:00|0|D|58.50|QAR 58.50|Talabat|TALABAT DOHA XXXX1234|30368.83|ok|1234|inc=1 dup=0 guess=0
+ROW|2026-10-15 12:00|0|D|1240.00|QAR 1240.00|IKEA Doha Festival City|IKEA DOHA FESTIVAL CITY|29128.83|ok||inc=1 dup=0 guess=0
+ROW|2026-10-18 12:00|0|D|2000.00|QAR 2000.00|Transfer To Mohammed Ali|TRANSFER TO MOHAMMED ALI REF 99812733|27128.83|ok||inc=1 dup=0 guess=0
+ROW|2026-10-20 12:00|0|D|180.00|QAR 180.00|WOQOD Al Sadd PS|WOQOD AL SADD PS|26948.83|ok||inc=1 dup=0 guess=0
+ROW|2026-10-22 12:00|0|C|1000.00|QAR 1000.00|Cash Deposit CDM|CASH DEPOSIT CDM|27948.83|ok||inc=1 dup=0 guess=0
+ROW|2026-10-25 12:00|0|D|427.30|QAR 427.30|Lulu Hypermarket Gharafa|LULU HYPERMARKET GHARAFA|27521.53|ok||inc=1 dup=0 guess=0
+## 8_qnb_scan.pdf
+mode=glyphs scanned=true lines=17 t=7.19
+  p0 y816: [49-351 QNB - Qatar National Bank]
+  p0 y794: [61-419 atement of Account - Current Account 0012-345678-00]
+  p0 y784: [61-251 eriod 01/10/2026 to 31/10/202]
+  p0 y764: [49-226 Opening balance 9,480.25]
+  p0 y743: [49-84 Date] [149-232 Value Date] [255-341 Description] [666-711 Debit] [777-829 Credit] [882-946 Balance]
+  p0 y725: [47-127 01/10/2026] [152-230 01/10/2026] [257-454 SALARY CREDIT - SEP 2026] [757-829 22,500.00] [874-946 31,980.25]
+  p0 y704: [47-125 02/10/2026] [150-230 03/10/2026] [257-569 POS PURCHASE CARREFOUR CITY CENTER] [658-709 312.75] [874-946 31,667.50]
+  p0 y694: [257-403 DOHA QA XXXX1234]
+  p0 y673: [47-127 03/10/2026] [150-230 03/10/2026] [257-442 APPLE.COM/BILL CORK IE] [670-707 3.99] [872-944 31,663.51]
+  p0 y653: [47-127 05/10/2026] [150-228 05/10/2026] [255-506 ATM WITHDRAWAL QNB WEST BAY] [658-710 500.00] [874-944 31,163.51]
+  p0 y633: [47-125 07/10/2026] [150-228 08/10/2026] [257-489 POS PURCHASE NOVO CINEMAS] [658-711 135.00] [874-944 31,028.51]
+  p0 y622: [257-401 DOHA QA XXXX1234]
+  p0 y603: [47-127 09/10/2026] [150-230 09/10/2026] [257-409 REFUND AMAZON.AE] [783-829 89.00] [872-944 31,117.51]
+  p0 y583: [47-127 10/10/2026] [152-230 11/10/2026] [255-384 ZARA MADRID ES] [658-711 341.18] [874-946 30,776.33]
+  p0 y572: [257-423 EUR 79.95 RATE 4.2675]
+  p0 y551: [47-123 12/10/2026] [150-228 12/10/2026] [257-442 OOREDOO BILL PAYMENT] [658-708 349.00] [874-942 30,427.33]
+  p0 y42: [452-529 Page 1 of 2]
+RESULT kind=statement bank=QNB rows=8 checked=8/8 scanned=true via=glyphs t=6.96
+ROW|2026-10-01 12:00|0|C|22500.00|QAR 22500.00|Salary Credit Sep 2026|SALARY CREDIT - SEP 2026|31980.25|ok||inc=1 dup=0 guess=0
+ROW|2026-10-02 12:00|0|D|312.75|QAR 312.75|Carrefour City Center|POS PURCHASE CARREFOUR CITY CENTER DOHA QA XXXX1234|31667.50|ok|1234|inc=1 dup=0 guess=0
+ROW|2026-10-03 12:00|0|D|3.99|QAR 3.99|Apple.com Bill|APPLE.COM/BILL CORK IE|31663.51|ok||inc=1 dup=0 guess=0
+ROW|2026-10-05 12:00|0|D|500.00|QAR 500.00|ATM Withdrawal QNB West Bay|ATM WITHDRAWAL QNB WEST BAY|31163.51|ok||inc=1 dup=0 guess=0
+ROW|2026-10-07 12:00|0|D|135.00|QAR 135.00|Novo Cinemas|POS PURCHASE NOVO CINEMAS DOHA QA XXXX1234|31028.51|ok|1234|inc=1 dup=0 guess=0
+ROW|2026-10-09 12:00|0|C|89.00|QAR 89.00|Refund Amazon.ae|REFUND AMAZON.AE|31117.51|ok||inc=1 dup=0 guess=0
+ROW|2026-10-10 12:00|0|D|341.18|EUR 79.95|Zara|ZARA MADRID ES EUR 79.95 RATE 4.2675|30776.33|ok||inc=1 dup=0 guess=0
+ROW|2026-10-12 12:00|0|D|349.00|QAR 349.00|Ooredoo Bill Payment|OOREDOO BILL PAYMENT|30427.33|ok||inc=1 dup=0 guess=0
+## 9_rtl_arabic.pdf
+mode=glyphs scanned=false lines=7 t=0.01
+  p0 y813: [405-565 مصرف الريان - كشف حساب]
+  p0 y772: [74-99 الرصيد] [164-179 دائن] [241-259 مدين] [459-479 البيان] [541-565 التاريخ]
+  p0 y752: [65-100 ٥٬٠٠٠٫٠٠] [418-479 الرصيد الافتتاحي]
+  p0 y736: [65-100 ٤٬٧٦٩٫٥٠] [232-259 ٢٣٠٫٥٠] [412-480 مشتريات - كارفور] [520-565 ٠١/١١/٢٠٢٦]
+  p0 y720: [65-100 ٤٬٣٦٩٫٥٠] [232-259 ٤٠٠٫٠٠] [387-480 سحب نقدي - صراف آلي] [520-565 ٠٣/١١/٢٠٢٦]
+  p0 y704: [65-100 ٦٬٣٦٩٫٥٠] [145-180 ٢٬٠٠٠٫٠٠] [436-480 حوالة واردة] [520-565 ٠٥/١١/٢٠٢٦]
+  p0 y688: [65-100 ٦٬٣٢٤٫٥٠] [237-260 ٤٥٫٠٠] [417-480 اشتراك نتفليكس] [520-565 ٠٨/١١/٢٠٢٦]
+RESULT kind=statement bank= rows=4 checked=4/4 scanned=false via=glyphs t=0.02
+ROW|2026-11-01 12:00|0|D|230.50|QAR 230.50|مشتريات كارفور|مشتريات - كارفور|4769.50|ok||inc=1 dup=0 guess=0
+ROW|2026-11-03 12:00|0|D|400.00|QAR 400.00|سحب نقدي صراف آلي|سحب نقدي - صراف آلي|4369.50|ok||inc=1 dup=0 guess=0
+ROW|2026-11-05 12:00|0|C|2000.00|QAR 2000.00|حوالة واردة|حوالة واردة|6369.50|ok||inc=1 dup=0 guess=0
+ROW|2026-11-08 12:00|0|D|45.00|QAR 45.00|اشتراك نتفليكس|اشتراك نتفليكس|6324.50|ok||inc=1 dup=0 guess=0
+## r1_carrefour.jpg
+  h49: [Carrefour]
+  h44: [City Center Doha]
+  h26: [Tel: 4483 3333]
+  h28: [Date: 05/12/2026 18:42]
+  h26: [Cashier 042 POS 7]
+  h28: [Almarai Milk 2L] [9.50]
+  h28: [Bread White] [4.25]
+  h31: [Eggs 30pcs] [21.00]
+  h28: [Chicken Breast 1kg] [32.00]
+  h31: [Bananas] [8.00]
+  h28: [Water 12x500ml] [12.00]
+  h29: [Subtotal] [86.75]
+  h28: [Discount] [-5.00]
+  h34: [TOTAL QAR] [81.75]
+  h31: [VISA **** 1234] [81.75]
+  h29: [Change] [0.00]
+  h26: [Items: 6]
+  h34: [Thank you for shopping]
+RECEIPT|81.75|Carrefour|2026-12-05 18:42|1|QAR|86.75,32.00,21.00,12.00|t=3.85
+## r2_restaurant.jpg
+  h63: [AL MOURJAN]
+  h47: [RESTAURANT]
+  h36: [West Bay, Doha]
+  h29: [Table 12] [Guests 4]
+  h40: [10-Dec-2026 21:15]
+  h38: [Mixed Grill x2] [190.00]
+  h30: [Hummus]
+  h33: [28.00]
+  h36: [Fattoush] [32.00]
+  h50: [Fresh Juice x4] [100.00]
+  h30: [Kunafa]
+  h36: [70.00]
+  h34: [Sub Total] [420.00]
+  h46: [Service Charge 10%] [42.00]
+  h51: [Grand Total QAR] [462.00]
+  h37: [Paid by Card] [462.00]
+RECEIPT|462.00|AL MOURJAN|2026-12-10 21:15|1|QAR|420.00,190.00,100.00,70.00|t=3.47
+## r3_arabic.jpg
+  h120: [مطعم الشام]
+  h50: [الدوحة - السد]
+  h38: [2026/12/08 13:05]
+  h55: [شاورما دجاج] [18.00]
+  h46: [فلافل] [12.00]
+  h54: [عصير ليمون] [15.00]
+  h42: [بطاطا] [13.00]
+  h66: [الإجمالي] [58.00]
+  h52: [مدفوع - بطاقة] [58.00]
+RECEIPT|58.00|مطعم الشام|2026-12-08 13:05|1|-|18.00,15.00,13.00,12.00|t=2.76
+## r4_paris.jpg
+  h62: [BOULANGERIE PAUL]
+  h45: [12 Rue de Rivoli 75004 Paris]
+  h39: [08/12/2026 09:12]
+  h48: [2 CROISSANT] [3,80]
+  h47: [1 PAIN AU CHOCOLAT] [2,10]
+  h47: [1 SANDWICH JAMBON] [7,90]
+  h51: [2 CAFE CREME] [9,60]
+  h59: [TOTAL EUR] [23,40]
+  h45: [TVA 5,5%] [1,22]
+  h51: [CB SANS CONTACT] [23,40]
+RECEIPT|23.40|BOULANGERIE PAUL|2026-12-08 09:12|1|EUR|9.60,7.90,3.80,2.10|t=3.02
+## r5_ikea.jpg
+  h88: [IKEA]
+  h48: [Doha Festival City]
+  h51: [VAT No 300012345678]
+  h44: [07.12.2026] [16:20]
+  h43: [MALM Bed frame] [899.00]
+  h44: [LACK Side table] [79.00]
+  h48: [KALLAX Shelf] [271.00]
+  h67: [Total] [1,249.00 QAR]
+  h63: [Mastercard ****8821] [1,249.00]
+RECEIPT|1249.00|IKEA|2026-12-07 16:20|1|QAR|899.00,271.00|t=2.91
+## batch
+RESULT kind=messages bank= rows=8 files=2 t=14.93
+ROW|2026-12-10 20:01|1|D|64.00|QAR 64.00|Snoonu|Purchase of QAR 64.00 at / SNOONU DOHA using card / ***3 on 10/12/2026 20:01|-|-|3|inc=1 dup=0 guess=0
+ROW|2026-12-10 12:00|0|D|12.00|QAR 12.00|KARAK HOUSE|Debit card ***3 used for / QAR 12.00 at KARAK HOUSE|-|-|3|inc=1 dup=0 guess=0
+ROW|2026-12-11 12:00|0|D|150.00|QAR 150.00|WOQOD Al SADD PS|Debit card ***3 used for / QAR 150.00 at WOQOD AL / SADD PS|-|-|3|inc=1 dup=0 guess=0
+ROW|2026-12-12 09:41|1|D|23.00|QAR 23.00|BREW LAB|Debit card ***3 used for / QAR 23.00 at BREW LAB / QATAR|-|-|3|inc=1 dup=0 guess=0
+ROW|2026-12-12 12:00|0|D|150.00|QAR 150.00|WOQOD Al SADD PS|Debit card ***3 used for / QAR 150.00 at WOQOD AL / SADD PS|-|-|3|inc=0 dup=1 guess=1
+ROW|2026-12-12 09:41|1|D|23.00|QAR 23.00|BREW LAB|Debit card ***3 used for / QAR 23.00 at BREW LAB / QATAR|-|-|3|inc=0 dup=1 guess=0
+ROW|2026-12-12 14:05|1|D|45.50|QAR 45.50|Talabat|Purchase of QAR 45.50 / with Card ending 1234 at / TALABAT on 12-Dec-2026 / 14:05|-|-|1234|inc=1 dup=0 guess=0
+ROW|2026-12-12 16:30|1|C|17250.00|QAR 17250.00||Your account ***4402 has / been credited with QAR / 17,250.00 SALARY|-|-||inc=1 dup=0 guess=0
+## forwarded.txt
+RESULT kind=paste rows=6 skipped=0
+ROW|2026-12-12 09:41|1|D|23.00|QAR 23.00|BREW LAB|Your card ending 1234 was used for QAR 23.00 at BREW LAB QATAR on 12/12/2026 09:41|-|-|1234|inc=1
+ROW|2026-12-12 10:05|1|D|12.00|QAR 12.00|KARAK HOUSE|Your card ending 1234 was used for QAR 12.00 at KARAK HOUSE on 12/12/2026 10:05|-|-|1234|inc=1
+ROW|2026-12-12 16:30|1|D|12.00|QAR 12.00|KARAK HOUSE|Your card ending 1234 was used for QAR 12.00 at KARAK HOUSE on 12/12/2026 16:30|-|-|1234|inc=1
+ROW|2026-12-11 13:15|1|D|150.00|QAR 150.00|WOQOD Al SADD|تم خصم مبلغ 150.00 ر.ق من بطاقتك المنتهية بـ 1234 لدى وقود الضعاين بتاريخ 11/12/2026 13:15 / Your card ending 1234 was used for QAR 150.00 at WOQOD AL SADD on 11/12/2026 13:15|-|-|1234|inc=1
+ROW|2026-12-09 12:32|1|D|64.42|EUR 16.40|SNCF Voyages|Purchase of EUR 16.40 (QAR 64.42) with card ending 1234 at SNCF VOYAGES on 09/12/2026 12:32|-|-|1234|inc=1
+ROW|2026-12-01 12:00|0|C|17250.00|QAR 17250.00||Your account ***4402 has been credited with QAR 17,250.00 SALARY on 01/12/2026|-|-||inc=1
+WALLET|c:1234|debit|n=5|left=-
+WALLET|a:4402|account|n=1|left=-
+## qib_mixed.txt
+RESULT kind=paste rows=4 skipped=2
+SKIP|skipOTP|Your OTP for the transaction of GBP 30.00 at BOOTS is 517204. Do not share it. / 13/12/26 19:40
+SKIP|skipDeclined|Credit Card **9126 / Transaction of GBP 30.00 at BOOTS declined due to insufficient limit / For assistance 44448444 / 13/12/26 19:41
+ROW|2026-12-10 11:24|1|D|15.00|QAR 15.00|QATAR RED Crescent|Debit transaction of QAR 15.00 from Card ***3 at QATAR RED CRESCENT          44290000 from Current Account 01***031177 / New Balance: QAR 6,412.30 / If you suspect this transaction call 44192022 / 10/12/26 11:24|-|-|3|inc=1
+ROW|2026-12-12 12:00|0|C|320.00|QAR 320.00|HOME Centre|Credit Card **9126 / Refund of QAR 320.00 from HOME CENTRE DOHA on 12/12/2026|-|-|9126|inc=1
+ROW|2026-12-12 15:05|1|D|41.60|QAR 41.60|Sumup Bakehouse Durham|Debit transaction of QAR 41.60 from Card ***2804 at SumUp  *Bakehouse Durham          44290000 from Current Account 01***031177 / New Balance: QAR 6,370.70 / If you suspect this transaction call 44192022 / 12/12/26 15:05|-|-|2804|inc=1
+ROW|2026-12-14 17:30|1|D|87.66|GBP 18.00|Corner Barbers LEEDS UPO|Credit Card **9126 / Transaction of GBP 18.00 / At CORNER BARBERS LEEDS UPO / Credit Limit: QAR 4,870.00 / For assistance 44448444 / 14/12/26 17:30|-|-|9126|inc=1
+WALLET|c:9126|credit|n=2|left=4870.00
+WALLET|c:2804|debit|n=1|left=-
+WALLET|c:3|debit|n=1|left=-
+## qib_months.txt
+RESULT kind=paste rows=11 skipped=0
+ROW|2026-11-23 22:10|1|D|120.00|QAR 120.00|WOQOD · Al WAKRA PS|Debit transaction of QAR 120.00 from Card ***3 at WOQOD - AL WAKRA PS B          44290000 from Current Account 01***031177 / New Balance: QAR 6,532.30 / If you suspect this transaction call 44192022 / 23/11/26 22:10|-|-|3|inc=1
+ROW|2026-12-10 11:24|1|D|15.00|QAR 15.00|QATAR RED Crescent|Debit transaction of QAR 15.00 from Card ***3 at QATAR RED CRESCENT          44290000 from Current Account 01***031177 / New Balance: QAR 6,412.30 / If you suspect this transaction call 44192022 / 10/12/26 11:24|-|-|3|inc=1
+ROW|2026-12-10 16:12|1|D|87.66|GBP 18.00|Corner Barbers LEEDS UPO|Credit Card **9126 / Transaction of GBP 18.00 / At CORNER BARBERS LEEDS UPO / Credit Limit: QAR 4,870.00 / For assistance 44448444 / 10/12/26 16:12|-|-|9126|inc=1
+ROW|2026-12-10 18:47|1|D|41.60|QAR 41.60|Sumup Bakehouse Durham|Debit transaction of QAR 41.60 from Card ***2804 at SumUp  *Bakehouse Durham          44290000 from Current Account 01***031177 / New Balance: QAR 6,370.70 / If you suspect this transaction call 44192022 / 10/12/26 18:47|-|-|2804|inc=1
+ROW|2026-12-10 19:03|1|D|1742.30|QAR 1742.30|The Grand Hotel York|Debit transaction of QAR 1,742.30 from Card ***2804 at The Grand Hotel York York          44290000 from Current Account 01***031177 / New Balance: QAR 4,628.40 / If you suspect this transaction call 44192022 / 10/12/26 19:03|-|-|2804|inc=1
+ROW|2026-12-10 20:31|1|D|46.02|GBP 9.45|Sainsburys 0412 LEEDS|Credit Card **9126 / Transaction of GBP 9.45 / At SAINSBURYS 0412 LEEDS / Credit Limit: QAR 4,824.20 / For assistance 44448444 / 10/12/26 20:31|-|-|9126|inc=1
+ROW|2026-12-11 08:55|1|D|46.02|GBP 9.45|Sainsburys 0412 LEEDS|Credit Card **9126 / Transaction of GBP 9.45 / At SAINSBURYS 0412 LEEDS / Credit Limit: QAR 4,778.40 / For assistance 44448444 / 11/12/26 08:55|-|-|9126|inc=1
+ROW|2026-12-11 12:16|1|D|27.50|QAR 27.50|Talabat|Debit transaction of QAR 27.50 from Card ***3 at TALABAT          44290000 from Current Account 01***031177 / New Balance: QAR 4,600.90 / If you suspect this transaction call 44192022 / 11/12/26 12:16|-|-|3|inc=1
+ROW|2026-12-11 20:58|1|D|27.50|QAR 27.50|Talabat|Debit transaction of QAR 27.50 from Card ***3 at TALABAT          44290000 from Current Account 01***031177 / New Balance: QAR 4,573.40 / If you suspect this transaction call 44192022 / 11/12/26 20:58|-|-|3|inc=1
+ROW|2026-12-14 13:44|1|D|69.21|EUR 16.40|SNCF Voyages Lyon|Debit transaction of EUR 16.40 from Card ***2804 at SNCF VOYAGES Lyon          44290000 from Current Account 01***031177 / New Balance: QAR 4,509.00 / If you suspect this transaction call 44192022 / 14/12/26 13:44|-|-|2804|inc=1
+ROW|2026-12-15 09:20|1|C|38.90|QAR 38.90|UBER TRIP|Credit transaction of QAR 38.90 to Card ***2804 from UBER *TRIP to Current Account 01***031177 / New Balance: QAR 4,547.90 / If you suspect this transaction call 44192022 / 15/12/26 09:20|-|-|2804|inc=1
+WALLET|c:2804|debit|n=4|left=-
+WALLET|c:3|debit|n=4|left=-
+WALLET|c:9126|credit|n=3|left=4778.40
+## qib_sorted.txt
+RESULT kind=paste rows=10 skipped=0
+ROW|2026-12-10 11:24|1|D|15.00|QAR 15.00|QATAR RED Crescent|Debit transaction of QAR 15.00 from Card ***3 at QATAR RED CRESCENT          44290000 from Current Account 01***031177 / New Balance: QAR 6,412.30 / If you suspect this transaction call 44192022 / 10/12/26 11:24|-|-|3|inc=1
+ROW|2026-12-10 16:12|1|D|87.66|GBP 18.00|Corner Barbers LEEDS UPO|Credit Card **9126 / Transaction of GBP 18.00 / At CORNER BARBERS LEEDS UPO / Credit Limit: QAR 4,870.00 / For assistance 44448444 / 10/12/26 16:12|-|-|9126|inc=1
+ROW|2026-12-10 18:47|1|D|41.60|QAR 41.60|Sumup Bakehouse Durham|Debit transaction of QAR 41.60 from Card ***2804 at SumUp  *Bakehouse Durham          44290000 from Current Account 01***031177 / New Balance: QAR 6,370.70 / If you suspect this transaction call 44192022 / 10/12/26 18:47|-|-|2804|inc=1
+ROW|2026-12-10 19:03|1|D|1742.30|QAR 1742.30|The Grand Hotel York|Debit transaction of QAR 1,742.30 from Card ***2804 at The Grand Hotel York York          44290000 from Current Account 01***031177 / New Balance: QAR 4,628.40 / If you suspect this transaction call 44192022 / 10/12/26 19:03|-|-|2804|inc=1
+ROW|2026-12-10 20:31|1|D|46.02|GBP 9.45|Sainsburys 0412 LEEDS|Credit Card **9126 / Transaction of GBP 9.45 / At SAINSBURYS 0412 LEEDS / Credit Limit: QAR 4,824.20 / For assistance 44448444 / 10/12/26 20:31|-|-|9126|inc=1
+ROW|2026-12-11 08:55|1|D|46.02|GBP 9.45|Sainsburys 0412 LEEDS|Credit Card **9126 / Transaction of GBP 9.45 / At SAINSBURYS 0412 LEEDS / Credit Limit: QAR 4,778.40 / For assistance 44448444 / 11/12/26 08:55|-|-|9126|inc=1
+ROW|2026-12-11 12:16|1|D|27.50|QAR 27.50|Talabat|Debit transaction of QAR 27.50 from Card ***3 at TALABAT          44290000 from Current Account 01***031177 / New Balance: QAR 4,600.90 / If you suspect this transaction call 44192022 / 11/12/26 12:16|-|-|3|inc=1
+ROW|2026-12-11 20:58|1|D|27.50|QAR 27.50|Talabat|Debit transaction of QAR 27.50 from Card ***3 at TALABAT          44290000 from Current Account 01***031177 / New Balance: QAR 4,573.40 / If you suspect this transaction call 44192022 / 11/12/26 20:58|-|-|3|inc=1
+ROW|2026-12-14 13:44|1|D|69.21|EUR 16.40|SNCF Voyages Lyon|Debit transaction of EUR 16.40 from Card ***2804 at SNCF VOYAGES Lyon          44290000 from Current Account 01***031177 / New Balance: QAR 4,509.00 / If you suspect this transaction call 44192022 / 14/12/26 13:44|-|-|2804|inc=1
+ROW|2026-12-15 09:20|1|C|38.90|QAR 38.90|UBER TRIP|Credit transaction of QAR 38.90 to Card ***2804 from UBER *TRIP to Current Account 01***031177 / New Balance: QAR 4,547.90 / If you suspect this transaction call 44192022 / 15/12/26 09:20|-|-|2804|inc=1
+WALLET|c:2804|debit|n=4|left=-
+WALLET|c:3|debit|n=3|left=-
+WALLET|c:9126|credit|n=3|left=4778.40
+## qib_transfers.txt
+RESULT kind=paste rows=5 skipped=0
+ROW|2026-12-05 10:20|1|D|85.00|QAR 85.00|Carrefour City Center|Debit transaction of QAR 85.00 from Card ***2804 at CARREFOUR CITY CENTER          44290000 from Current Account 01***031177 / New Balance: QAR 3,997.40 / If you suspect this transaction call 44192022 / 05/12/26 10:20|-|-|2804|inc=1
+ROW|2026-12-05 14:10|1|D|245.00|QAR 245.00|Amazon.ae|Credit Card **9126 / Transaction of QAR 245.00 / At AMAZON.AE / Credit Limit: QAR 7,223.00 / For assistance 44448444 / 05/12/26 14:10|-|-|9126|inc=1
+ROW|2026-12-06 09:15|1|D|2000.00|QAR 2000.00|Current|Debit transaction of QAR 2,000.00 from Current Account 01***031177 for Credit Card Payment / New Balance: QAR 1,997.40 / If you suspect this transaction call 44192022 / 06/12/26 09:15|-|-||inc=1
+ROW|2026-12-06 09:16|1|C|2000.00|QAR 2000.00||Credit Card **9126 / Payment of QAR 2,000.00 received. Thank you. / Credit Limit: QAR 9,223.00 / For assistance 44448444 / 06/12/26 09:16|-|-|9126|inc=1
+ROW|2026-12-07 11:00|1|C|245.00|QAR 245.00|Current|Transfer of QAR 245.00 received from AHMED ALI to Current Account 01***031177 / New Balance: QAR 2,242.40 / 07/12/26 11:00|-|-||inc=1
+TRANSFER|2000.00|acct:1177>card:9126|a:1177>c:9126
+WALLET|c:9126|credit|n=2|left=9223.00
+WALLET|c:2804|debit|n=1|left=-
+WALLET|a:1177|account|n=2|left=-
+CRYPTO|roundtrip=1|wrong=1|tampered=1|noPlain=1
+BACKUPFILE|ok=1|wrong=1|sealed=1|plainText=0
+DONE
